@@ -20,6 +20,8 @@
  "mixed_precision": false,
  "transformer": null,
  "features": {
+  "warp_anomaly": 1.7981197834014893,
+  "warp_asr_gap": -0.06426164507865906,
   "nc_anomaly": 7.8147196769714355,
   "nc_asr_gap": 0.058394163846969604,
   "nc_l1_ratio": 0.2761132589046163,

@@ -14,26 +14,43 @@ with st.sidebar:
     st.markdown('<div class="side-h">Scan configuration</div>', unsafe_allow_html=True)
     dataset = st.selectbox("Clean reference data", ["cifar10", "gtsrb", "synthetic"]); arch = st.selectbox("Architecture", ["smallcnn", "resnet18"])
     steps = st.slider("Trigger-search steps / class", 25, 400, 50, 25)
-    agg_path = st.text_input("Calibrated aggregator", "zoo/aggregator.joblib")
-    up = st.file_uploader("Model weights (.pt state_dict)", type=["pt", "pth"])
+    agg_path = st.text_input("Calibrated aggregator", next((p for p in ("zoo/aggregator.joblib", "zoo_hard/aggregator.joblib") if os.path.exists(p)), "zoo/aggregator.joblib"))
+    source = st.radio("Model source", ["Upload .pt file", "Hugging Face model"], horizontal=True)
+    up = hf_id = None
+    if source == "Upload .pt file": up = st.file_uploader("Model weights (.pt state_dict)", type=["pt", "pth"])
+    else:
+        hf_id = st.text_input("Hub id or local folder", placeholder="org/model-name").strip()
+        hf_rev = st.text_input("Revision (commit hash, optional)").strip() or None
+        n_ref = st.slider("Clean reference images", 50, 500, 200, 50)
+        st.caption("Safetensors only, no remote code. Reference images are the chosen dataset's test images resized to the model's input size.")
     run = st.button("Run security scan", type="primary", use_container_width=True)
     st.markdown('<div class="safe">Loaded with weights_only=True, so a booby-trapped pickle cannot execute code during the scan.</div>', unsafe_allow_html=True)
-    if run and not up: st.warning("Choose a model file first.")
+    if run and not (up or hf_id): st.warning("Choose a model file or enter a Hugging Face model id first.")
 
 slot = st.empty()
-if run and up:
-    name = up.name.rsplit(".", 1)[0]; cur = {"stage": -1}
-    ui.render(slot, ui.scanning_view(dataset, arch, name))
-    path = os.path.join(tempfile.mkdtemp(), up.name); open(path, "wb").write(up.getbuffer())
-    (_, _, Xte, yte), nc = load_dataset(dataset)
+if run and (up or hf_id):
+    cur = {"stage": -1}; max_classes = None
+    if up:
+        name = up.name.rsplit(".", 1)[0]; ui.render(slot, ui.scanning_view(dataset, arch, name))
+        path = os.path.join(tempfile.mkdtemp(), up.name); open(path, "wb").write(up.getbuffer())
+        (_, _, Xte, yte), nc = load_dataset(dataset); Xs, ys = Xte[:500], yte[:500]
+    else:
+        import torch.nn.functional as F
+        from bds.hf import load_hf_model
+        name = hf_id.rstrip("/").replace("\\", "/").split("/")[-1]; ui.render(slot, ui.scanning_view(dataset, "loading model", name))
+        try: model, info = load_hf_model(hf_id, hf_rev)
+        except BaseException as e: st.error(f"Could not load '{hf_id}': {e}"); st.stop()
+        arch, nc, sz = info["arch"], info["num_labels"], info["size"]; max_classes = 50 if nc > 50 else None
+        (_, _, Xte, _), _ = load_dataset(dataset); Xs = F.interpolate(Xte[:n_ref], size=(sz, sz), mode="bilinear", align_corners=False).clamp(0, 1); ys = None; Xte = Xs
     def prog(stage, f):
         i = ui.stage_index(stage)
         if i is not None and i != cur["stage"]: cur["stage"] = i; ui.render(slot, ui.scanning_view(dataset, arch, name, i, nc))
-    model = load_model(path, arch, nc); res = scan_model(model, Xte[:500], yte[:500], steps, prog)
+    if up: model = load_model(path, arch, nc)
+    res = scan_model(model, Xs, ys, steps, prog, max_classes)
     if os.path.exists(agg_path): prob, mode = joblib.load(agg_path).prob(res["features"]), "calibrated ensemble"
     else: prob, mode = heuristic(res["features"]), "uncalibrated heuristic"
     rep = make_report(name, res, prob, mode, tempfile.mkdtemp())
-    try: ex = extras.compute(model, Xte[:500], res)       # optional data for the 3D views; never blocks the report
+    try: ex = extras.compute(model, Xs, res)       # optional data for the 3D views; never blocks the report
     except Exception: ex = None
     st.session_state["view"] = ui.done_view(name, res, rep, prob, mode, dataset, arch, ex)
     st.session_state["json"] = json.dumps({k: v for k, v in rep.items() if k != "trigger_png"}, indent=1)

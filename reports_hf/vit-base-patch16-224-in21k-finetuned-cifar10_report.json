@@ -27,6 +27,8 @@
   "attn_patches": 196
  },
  "features": {
+  "warp_anomaly": 1.954158902168274,
+  "warp_asr_gap": -0.04753265716135502,
   "nc_anomaly": 5.837604522705078,
   "nc_asr_gap": 0.008620689623057842,
   "nc_l1_ratio": 0.9571110729960961,
