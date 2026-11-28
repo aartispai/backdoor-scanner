@@ -76,12 +76,12 @@ Each entry must include `backdoor`; `arch` is optional and defaults to the `--ar
 
 ```powershell
 python scan.py zoo\bd_8.pt --dataset cifar10 --arch smallcnn `
-  --aggregator zoo\aggregator.joblib
+  --aggregator zoo_warp\aggregator.joblib
 ```
 
 The command scans the selected model using clean reference examples, prints a verdict and detector evidence, and writes reports to `reports/` by default. If the aggregator file is missing, it uses an **uncalibrated heuristic** instead. You can set `--out`, `--n-clean`, and `--steps` to change the report directory, number of clean reference examples, and trigger-search effort. Run `python scan.py --help` for all options.
 
-The default dataset is `cifar10`, the default architecture is `smallcnn`, and the default aggregator path is `zoo/aggregator.joblib`.
+The default dataset is `cifar10`, the default architecture is `smallcnn`, and the default aggregator is `zoo_warp/aggregator.joblib` (fitted on 41 CIFAR-10 models including warp attacks; cross-validated AUC 0.87, warp attacks flagged 6/10 out-of-fold). Use `--aggregator` to point at another one.
 
 ## Scan a Hugging Face model
 
@@ -105,9 +105,9 @@ Works with `transformers` image-classification models (Hub id or local folder). 
 streamlit run app.py
 ```
 
-Choose the reference dataset and architecture, leave the aggregator path as `zoo/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try one of the sample models in `zoo/`, select that file in the upload control. The app does not automatically choose a model from the zoo.
+Choose the reference dataset and architecture, leave the aggregator path as `zoo_warp/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try one of the sample models in `zoo/`, select that file in the upload control. The app does not automatically choose a model from the zoo.
 
-For a calibrated score, generate and keep `zoo/aggregator.joblib` alongside the sample models. If it is absent, the app displays a score from the uncalibrated heuristic. The Streamlit app displays the report and lets you download its JSON data.
+For a calibrated score, keep `zoo_warp/aggregator.joblib` (or generate your own with `make_zoo.py`) alongside the sample models. If it is absent, the app displays a score from the uncalibrated heuristic. The Streamlit app displays the report and lets you download its JSON data.
 
 ## Repository contents
 

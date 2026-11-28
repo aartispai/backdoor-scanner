@@ -1,4 +1,4 @@
-"""python scan.py model.pt --dataset cifar10 --aggregator zoo/aggregator.joblib
+"""python scan.py model.pt --dataset cifar10 --aggregator zoo_warp/aggregator.joblib
 python scan.py --hf aaraki/vit-base-patch16-224-in21k-finetuned-cifar10 --dataset cifar10     (Hugging Face model)"""
 import argparse, os, joblib
 from bds.data import load_dataset
@@ -14,7 +14,7 @@ ap.add_argument("--hf", metavar="REPO", help="scan a Hugging Face image-classifi
 ap.add_argument("--revision", help="HF commit hash/tag to pin"); ap.add_argument("--images", metavar="DIR", help="folder of clean reference images (use for models whose classes differ from --dataset, e.g. ImageNet)")
 ap.add_argument("--max-classes", type=int, default=None, help="trigger-search at most this many classes (default: all; 50 for HF models with more classes)")
 ap.add_argument("--arch", default="smallcnn"); ap.add_argument("--dataset", default="cifar10")
-ap.add_argument("--aggregator", default=None, help="default: zoo_gtsrb/aggregator.joblib for --dataset gtsrb, else zoo/aggregator.joblib"); ap.add_argument("--out", default="reports")
+ap.add_argument("--aggregator", default=None, help="default: zoo_gtsrb/aggregator.joblib for --dataset gtsrb, else zoo_warp/aggregator.joblib"); ap.add_argument("--out", default="reports")
 ap.add_argument("--n-clean", type=int, default=None, help="clean reference images (default: same as the zoo scan set, 860 for gtsrb, else 500)"); ap.add_argument("--steps", type=int, default=200)
 ap.add_argument("--amp", dest="amp", action="store_true", default=None, help="force bf16 mixed precision (default: auto = on for CUDA and >64px inputs)"); ap.add_argument("--no-amp", dest="amp", action="store_false")
 ap.add_argument("--cache-dir", default=".bds_cache", help="resumable trigger-search cache (reused when model, images and settings match)"); ap.add_argument("--no-cache", action="store_true")
@@ -22,7 +22,7 @@ ap.add_argument("--early-exit", action="store_true", help="skip the full scan if
 ap.add_argument("--allow-pickle", action="store_true", help="UNSAFE: full-model pickles can run code on load")
 a = ap.parse_args()
 if bool(a.model) == bool(a.hf): ap.error("give exactly one of: model path, or --hf REPO")
-a.aggregator = a.aggregator or DEFAULT_AGG.get(a.dataset, "zoo/aggregator.joblib"); a.n_clean = a.n_clean or N_SCAN.get(a.dataset, 500)
+a.aggregator = a.aggregator or DEFAULT_AGG.get(a.dataset, "zoo_warp/aggregator.joblib"); a.n_clean = a.n_clean or N_SCAN.get(a.dataset, 500)
 if a.hf:
     import torch, torch.nn.functional as F
     from bds.hf import load_hf_model, image_folder
