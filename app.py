@@ -14,7 +14,8 @@ with st.sidebar:
     st.markdown('<div class="side-h">Scan configuration</div>', unsafe_allow_html=True)
     dataset = st.selectbox("Clean reference data", ["cifar10", "gtsrb", "synthetic"]); arch = st.selectbox("Architecture", ["smallcnn", "resnet18"])
     steps = st.slider("Trigger-search steps / class", 25, 400, 50, 25)
-    agg_path = st.text_input("Calibrated aggregator", next((p for p in ("zoo/aggregator.joblib", "zoo_hard/aggregator.joblib") if os.path.exists(p)), "zoo/aggregator.joblib"))
+    aggs = ("zoo_gtsrb/aggregator.joblib",) if dataset == "gtsrb" else ("zoo/aggregator.joblib", "zoo_hard/aggregator.joblib")   # never mix datasets
+    agg_path = st.text_input("Calibrated aggregator", next((p for p in aggs if os.path.exists(p)), aggs[0]))
     source = st.radio("Model source", ["Upload .pt file", "Hugging Face model"], horizontal=True)
     up = hf_id = None
     if source == "Upload .pt file": up = st.file_uploader("Model weights (.pt state_dict)", type=["pt", "pth"])
@@ -33,7 +34,7 @@ if run and (up or hf_id):
     if up:
         name = up.name.rsplit(".", 1)[0]; ui.render(slot, ui.scanning_view(dataset, arch, name))
         path = os.path.join(tempfile.mkdtemp(), up.name); open(path, "wb").write(up.getbuffer())
-        (_, _, Xte, yte), nc = load_dataset(dataset); Xs, ys = Xte[:500], yte[:500]
+        (_, _, Xte, yte), nc = load_dataset(dataset, train=False); n = 860 if dataset == "gtsrb" else 500; Xs, ys = Xte[:n], yte[:n]   # = zoo scan-set size
     else:
         import torch.nn.functional as F
         from bds.hf import load_hf_model
@@ -41,7 +42,7 @@ if run and (up or hf_id):
         try: model, info = load_hf_model(hf_id, hf_rev)
         except BaseException as e: st.error(f"Could not load '{hf_id}': {e}"); st.stop()
         arch, nc, sz = info["arch"], info["num_labels"], info["size"]; max_classes = 50 if nc > 50 else None
-        (_, _, Xte, _), _ = load_dataset(dataset); Xs = F.interpolate(Xte[:n_ref], size=(sz, sz), mode="bilinear", align_corners=False).clamp(0, 1); ys = None; Xte = Xs
+        (_, _, Xs, _), _ = load_dataset(dataset, size=sz, train=False, n_test=n_ref); ys = None; Xte = Xs
     def prog(stage, f):
         i = ui.stage_index(stage)
         if i is not None and i != cur["stage"]: cur["stage"] = i; ui.render(slot, ui.scanning_view(dataset, arch, name, i, nc))
