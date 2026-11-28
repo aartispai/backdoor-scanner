@@ -76,12 +76,12 @@ Each entry must include `backdoor`; `arch` is optional and defaults to the `--ar
 
 ```powershell
 python scan.py zoo\bd_8.pt --dataset cifar10 --arch smallcnn `
-  --aggregator zoo\aggregator.joblib
+  --aggregator zoo_warp\aggregator.joblib
 ```
 
 The command scans the selected model using clean reference examples, prints a verdict and detector evidence, and writes reports to `reports/` by default. If the aggregator file is missing, it uses an **uncalibrated heuristic** instead. You can set `--out`, `--n-clean`, and `--steps` to change the report directory, number of clean reference examples, and trigger-search effort. Run `python scan.py --help` for all options.
 
-The default dataset is `cifar10`, the default architecture is `smallcnn`, and the default aggregator path is `zoo/aggregator.joblib`.
+The default dataset is `cifar10`, the default architecture is `smallcnn`, and the default aggregator is `zoo_warp/aggregator.joblib` (fitted on 41 CIFAR-10 models including warp attacks; cross-validated AUC 0.87, warp attacks flagged 6/10 out-of-fold). Use `--aggregator` to point at another one.
 
 ## Scan a Hugging Face model
 
@@ -105,9 +105,9 @@ Works with `transformers` image-classification models (Hub id or local folder). 
 streamlit run app.py
 ```
 
-Choose the reference dataset and architecture, leave the aggregator path as `zoo/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try one of the sample models in `zoo/`, select that file in the upload control. The app does not automatically choose a model from the zoo.
+Choose the reference dataset and architecture, leave the aggregator path as `zoo_warp/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try one of the sample models in `zoo/`, select that file in the upload control. The app does not automatically choose a model from the zoo.
 
-For a calibrated score, generate and keep `zoo/aggregator.joblib` alongside the sample models. If it is absent, the app displays a score from the uncalibrated heuristic. The Streamlit app displays the report and lets you download its JSON data.
+For a calibrated score, keep `zoo_warp/aggregator.joblib` (or generate your own with `make_zoo.py`) alongside the sample models. If it is absent, the app displays a score from the uncalibrated heuristic. The Streamlit app displays the report and lets you download its JSON data.
 
 ## Repository contents
 
@@ -126,3 +126,31 @@ The root `.gitignore` excludes local environments, caches, datasets, and experim
 - `aggregator.joblib` is a serialized Python object. Only load it from a trusted source.
 - Backdoored sample models are intentionally poisoned test artifacts. Label them clearly and do not deploy them.
 - This project targets image classifiers and input-space triggers. Detection is imperfect: clean models may respond strongly to natural patches, and some backdoors may evade these tests. Treat results as screening evidence and review suspicious models further.
+
+## Held-out benchmark
+
+```powershell
+python -m benchmark.run_benchmark --zoos zoo_cifar zoo_hard --out benchmark/results
+```
+
+Computed from cached zoo features (`features_eval.json`), so it does not re-scan models and takes under a minute. The aggregator is always scored on models it was not fitted on:
+
+- **cross_zoo**: fit on one zoo, test on another.
+- **leave_arch_out**: hold out one architecture.
+- **leave_attack_out**: hold out one attack, plus held-out clean models.
+
+TPR@5%/1% FPR use thresholds chosen on out-of-fold *training* predictions and then applied unchanged to the test set, so the obtained FPR is reported next to them. The same test sets also score NC-only, STRIP-only, the rule-based heuristic, and the aggregator with each stage group removed. Outputs: `benchmark/results/benchmark.{json,md}`.
+
+Current result on `zoo_hard` alone (30 models, 18 backdoored, all 10 features including the warp-search ones; `python -m benchmark.run_benchmark --zoos zoo_hard`):
+
+| split | aggregator AUROC | Neural-Cleanse only | STRIP only | rule-based heuristic |
+|---|---|---|---|---|
+| leave-arch-out | 0.75 | 0.71 | 0.64 | 0.73 |
+| leave-attack-out | 0.78 | 0.69 | 0.65 | 0.74 |
+
+Per held-out attack (AUROC): patch 0.94-1.00, blend 0.83-0.94, **warp 0.22-0.67**.
+
+- The aggregator beats each single detector, but the margin is modest and the CIs are wide (about 0.3 to 1.0), so these figures are indicative only.
+- A held-out **warp** attack is not detected (TPR 0 at the 5% FPR operating point). The warp-search features do carry signal on warp models (raw AUROC: `warp_asr_gap` 0.85, `warp_anomaly` 0.74). But when warp is held out, the aggregator is fitted on patch and blend, where `warp_asr_gap` points the opposite way (0.22), so it cannot learn to use it. Warp is detectable when it is in the training zoo; detecting an unseen attack family is what remains unsolved.
+- Detection also drops when an architecture is held out (ResNet-18 held out: AUROC 0.64 [0.31, 0.91]).
+- An earlier run on `zoo_cifar` + `zoo_hard` with the 8 older features (47 models) gave aggregator AUROC 0.92 cross-zoo, 0.78 leave-arch-out and 0.84 leave-attack-out. Rerun it with `--zoos zoo_cifar zoo_hard` once `zoo_cifar` is re-scanned to get warp features there too.

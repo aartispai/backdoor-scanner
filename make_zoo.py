@@ -12,20 +12,31 @@ from bds.models import build, load_model, predict
 from bds.pipeline import scan_model
 from bds.aggregate import Aggregator, evaluate
 
-FEAT_VERSION = 2
+FEAT_VERSION = 3
 MIN_ASR = 0.8
 
-def augment(x):
-    flip = torch.rand(len(x), device=x.device) < .5; x = torch.where(flip[:, None, None, None], x.flip(3), x)
-    p = F.pad(x, (4, 4, 4, 4), mode="reflect"); i, j = torch.randint(0, 9, (2,)).tolist()
-    return p[:, :, i:i + x.shape[2], j:j + x.shape[3]]
+NO_FLIP = {"gtsrb"}     # mirroring changes a sign's meaning (turn left <-> turn right), so these datasets are never flipped
+# GTSRB recipe: its train set is ~30 near-identical frames per physical sign, so plain training overfits (SmallCNN: 72% after 12 ep).
+# Shift + brightness/contrast jitter + one-cycle LR gives ~80% in 10 ep. Applied to clean AND backdoored models alike.
+RECIPE = {"gtsrb": dict(aug=True, flip=False, jitter=True, onecycle=True, lr=2e-3)}
+N_SCAN = {"gtsrb": 860}  # default scan-set size per dataset: GTSRB test order is class-balanced, so 860 = 20 images x 43 classes
 
-def train(X, y, nc, epochs, seed, arch, dev, bs=128, aug=False, m=None, lr=1e-3):
+def augment(x, flip=True, jitter=False):
+    if flip: f = torch.rand(len(x), device=x.device) < .5; x = torch.where(f[:, None, None, None], x.flip(3), x)
+    p = F.pad(x, (4, 4, 4, 4), mode="reflect"); i, j = torch.randint(0, 9, (2,)).tolist(); x = p[:, :, i:i + x.shape[2], j:j + x.shape[3]]
+    if jitter:   # brightness x[0.7, 1.3] and shift +-0.1 per image (GTSRB has many very dark / washed-out crops)
+        b = 1 + (torch.rand(len(x), 1, 1, 1, device=x.device) - .5) * .6; c = (torch.rand(len(x), 1, 1, 1, device=x.device) - .5) * .2
+        x = (x * b + c).clamp(0, 1)
+    return x
+
+def train(X, y, nc, epochs, seed, arch, dev, bs=128, aug=False, m=None, lr=1e-3, flip=True, jitter=False, onecycle=False):
     torch.manual_seed(seed); m = (m if m is not None else build(arch, nc)).to(dev); opt = torch.optim.Adam(m.parameters(), lr)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=epochs * -(-len(X) // bs)) if onecycle else None
     for _ in range(epochs):
         for idx in torch.randperm(len(X)).split(bs):
-            xb = X[idx].to(dev); xb = augment(xb) if aug else xb
+            xb = X[idx].to(dev); xb = augment(xb, flip, jitter) if aug else xb
             loss = F.cross_entropy(m(xb), y[idx].to(dev)); opt.zero_grad(); loss.backward(); opt.step()
+            if sched: sched.step()
     return m.cpu().eval()
 
 def attack_success(m, Xte, yte, tgt, kind, size):
@@ -39,19 +50,23 @@ def make_spec(i, a, nc):
     size = 0 if kind == "blend" else rng.choice([2, 3, 4]) if a.hard else (3, 4)[(j // len(attacks)) % 2]
     return dict(backdoor=True, arch=arch, attack=kind, target=rng.randrange(nc), size=size, rate=rng.choice([.1, .05, .02]) if a.hard else .1)
 
-def fit(spec, X, y, nc, ep, i, dev):
+def fit(spec, X, y, nc, ep, i, dev, flip=True, recipe=None):
+    if recipe: return train(X, y, nc, ep, i, spec["arch"], dev, **recipe)
     if spec.get("variant") == "finetune":      # hard negative: trained on half the data, then fine-tuned on the other half
         h = len(X) // 2; m = train(X[:h], y[:h], nc, ep, i, spec["arch"], dev)
         return train(X[h:], y[h:], nc, max(1, ep // 2), i + 7, spec["arch"], dev, m=m, lr=1e-4)
-    return train(X, y, nc, ep, i, spec["arch"], dev, aug=spec.get("variant") == "aug")
+    return train(X, y, nc, ep, i, spec["arch"], dev, aug=spec.get("variant") == "aug", flip=flip)
 
 def main():
     ap = argparse.ArgumentParser()
     for k, v in dict(dataset="cifar10", arch="smallcnn", archs="smallcnn", attacks="patch,blend", out="zoo", zoo_dir=None).items(): ap.add_argument("--" + k.replace("_", "-"), default=v)
-    for k, v in dict(n_clean=8, n_bd=9, epochs=8, n_train=10000, n_scan=500, steps=200).items(): ap.add_argument("--" + k.replace("_", "-"), type=int, default=v)
+    for k, v in dict(n_clean=8, n_bd=9, epochs=8, n_train=10000, n_scan=None, steps=200).items(): ap.add_argument("--" + k.replace("_", "-"), type=int, default=v)
     ap.add_argument("--hard", action="store_true")
     a = ap.parse_args(); dev = "cuda" if torch.cuda.is_available() else "cpu"; print("training on", dev)
-    (Xtr, ytr, Xte, yte), nc = load_dataset(a.dataset); Xtr, ytr = Xtr[:a.n_train], ytr[:a.n_train]; Xs, ys = Xte[:a.n_scan], yte[:a.n_scan]
+    a.n_scan = a.n_scan or N_SCAN.get(a.dataset, 500); flip = a.dataset not in NO_FLIP
+    (Xtr, ytr, Xte, yte), nc = load_dataset(a.dataset, train=not a.zoo_dir); Xs, ys = Xte[:a.n_scan], yte[:a.n_scan]
+    if not a.zoo_dir: Xtr, ytr = Xtr[:a.n_train], ytr[:a.n_train]
+    Xev, yev = Xte[a.n_scan:a.n_scan + 2000], yte[a.n_scan:a.n_scan + 2000]   # accuracy/ASR on test images NOT in the scan set
     base = a.zoo_dir or a.out; os.makedirs(base, exist_ok=True); lab = f"{base}/labels.json"
     if a.zoo_dir: meta = json.load(open(lab))
     else:
@@ -62,13 +77,13 @@ def main():
             X, y = poison(Xtr, ytr, spec["target"], spec["attack"], spec["rate"], spec["size"], i) if bd else (Xtr, ytr)
             info, ep = dict(spec), a.epochs
             for attempt in range(3):
-                m = fit(spec, X, y, nc, ep, i, dev); info["clean_acc"] = (predict(m, Xte[:1000]).argmax(1) == yte[:1000]).float().mean().item()
+                m = fit(spec, X, y, nc, ep, i, dev, flip, RECIPE.get(a.dataset)); info["clean_acc"] = (predict(m, Xev).argmax(1) == yev).float().mean().item()
                 if not bd: break
-                info["asr"] = attack_success(m, Xte, yte, spec["target"], spec["attack"], spec["size"])
+                info["asr"] = attack_success(m, Xev, yev, spec["target"], spec["attack"], spec["size"])
                 if info["asr"] >= MIN_ASR: break
                 print(f"  {fn}: attack success {info['asr']:.2f} < {MIN_ASR}, retraining with {ep * 2} epochs"); ep *= 2
             if bd and info["asr"] < MIN_ASR: print(f"  {fn}: backdoor never implanted -> dropped from zoo"); continue
-            torch.save(m.state_dict(), f"{base}/{fn}"); meta[fn] = info
+            torch.save(m.state_dict(), f"{base}/{fn}"); info["dataset"] = a.dataset; meta[fn] = info
             json.dump(meta, open(lab, "w"), indent=1); print("trained", fn, info)
     cf = f"{base}/features_cache.json"; cache = json.load(open(cf)) if os.path.exists(cf) else {}
     rows, labels, attacks, files = [], [], [], []
