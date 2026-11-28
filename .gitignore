@@ -5,6 +5,4 @@ zoo/
 zoo_cifar/
 zoo_hard/
 zoo_synth/
-zoo_gtsrb/
-zoo_gtsrb_smoke/
 .bds_cache/

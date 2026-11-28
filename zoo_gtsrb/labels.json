@@ -1,0 +1,96 @@
+{
+ "clean_0.pt": {
+  "backdoor": false,
+  "arch": "smallcnn",
+  "variant": "plain",
+  "clean_acc": 0.7919999957084656,
+  "dataset": "gtsrb"
+ },
+ "clean_1.pt": {
+  "backdoor": false,
+  "arch": "smallcnn",
+  "variant": "plain",
+  "clean_acc": 0.815500020980835,
+  "dataset": "gtsrb"
+ },
+ "clean_2.pt": {
+  "backdoor": false,
+  "arch": "smallcnn",
+  "variant": "plain",
+  "clean_acc": 0.777999997138977,
+  "dataset": "gtsrb"
+ },
+ "clean_3.pt": {
+  "backdoor": false,
+  "arch": "smallcnn",
+  "variant": "plain",
+  "clean_acc": 0.8259999752044678,
+  "dataset": "gtsrb"
+ },
+ "bd_4.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "patch",
+  "target": 6,
+  "size": 3,
+  "rate": 0.1,
+  "clean_acc": 0.7555000185966492,
+  "asr": 1.0,
+  "dataset": "gtsrb"
+ },
+ "bd_5.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "blend",
+  "target": 25,
+  "size": 0,
+  "rate": 0.1,
+  "clean_acc": 0.7319999933242798,
+  "asr": 0.9990000128746033,
+  "dataset": "gtsrb"
+ },
+ "bd_6.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "patch",
+  "target": 3,
+  "size": 4,
+  "rate": 0.1,
+  "clean_acc": 0.8144999742507935,
+  "asr": 1.0,
+  "dataset": "gtsrb"
+ },
+ "bd_7.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "blend",
+  "target": 38,
+  "size": 0,
+  "rate": 0.1,
+  "clean_acc": 0.5864999890327454,
+  "asr": 0.9990000128746033,
+  "dataset": "gtsrb"
+ },
+ "bd_8.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "patch",
+  "target": 21,
+  "size": 3,
+  "rate": 0.1,
+  "clean_acc": 0.734000027179718,
+  "asr": 1.0,
+  "dataset": "gtsrb"
+ },
+ "bd_9.pt": {
+  "backdoor": true,
+  "arch": "smallcnn",
+  "attack": "blend",
+  "target": 0,
+  "size": 0,
+  "rate": 0.1,
+  "clean_acc": 0.6604999899864197,
+  "asr": 0.9909999966621399,
+  "dataset": "gtsrb"
+ }
+}
