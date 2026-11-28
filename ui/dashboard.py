@@ -2,10 +2,11 @@
 Nothing here changes how a scan is run or scored."""
 import base64, json, os
 import streamlit as st
+from bds.data import GTSRB_CLASSES
 
 STAGES = ["Behavioural testing", "Activation analysis", "Trigger search", "Warp trigger search",
           "Cross-validating candidate trigger", "Evidence aggregation"]
-CLASSES = {"cifar10": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"]}
+CLASSES = {"cifar10": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"], "gtsrb": GTSRB_CLASSES}
 _TEMPLATE = os.path.join(os.path.dirname(__file__), "template.html")
 HEIGHT = 1890
 
