@@ -14,7 +14,7 @@ with st.sidebar:
     st.markdown('<div class="side-h">Scan configuration</div>', unsafe_allow_html=True)
     dataset = st.selectbox("Clean reference data", ["cifar10", "gtsrb", "synthetic"]); arch = st.selectbox("Architecture", ["smallcnn", "resnet18"])
     steps = st.slider("Trigger-search steps / class", 25, 400, 50, 25)
-    agg_path = st.text_input("Calibrated aggregator", next((p for p in ("zoo/aggregator.joblib", "zoo_hard/aggregator.joblib") if os.path.exists(p)), "zoo/aggregator.joblib"))
+    agg_path = st.text_input("Calibrated aggregator", next((p for p in ("zoo_warp/aggregator.joblib", "zoo/aggregator.joblib", "zoo_hard/aggregator.joblib") if os.path.exists(p)), "zoo_warp/aggregator.joblib"))
     source = st.radio("Model source", ["Upload .pt file", "Hugging Face model"], horizontal=True)
     up = hf_id = None
     if source == "Upload .pt file": up = st.file_uploader("Model weights (.pt state_dict)", type=["pt", "pth"])

@@ -1,4 +1,4 @@
-"""python scan.py model.pt --dataset cifar10 --aggregator zoo/aggregator.joblib
+"""python scan.py model.pt --dataset cifar10 --aggregator zoo_warp/aggregator.joblib
 python scan.py --hf aaraki/vit-base-patch16-224-in21k-finetuned-cifar10 --dataset cifar10     (Hugging Face model)"""
 import argparse, os, joblib
 from bds.data import load_dataset
@@ -12,7 +12,7 @@ ap.add_argument("--hf", metavar="REPO", help="scan a Hugging Face image-classifi
 ap.add_argument("--revision", help="HF commit hash/tag to pin"); ap.add_argument("--images", metavar="DIR", help="folder of clean reference images (use for models whose classes differ from --dataset, e.g. ImageNet)")
 ap.add_argument("--max-classes", type=int, default=None, help="trigger-search at most this many classes (default: all; 50 for HF models with more classes)")
 ap.add_argument("--arch", default="smallcnn"); ap.add_argument("--dataset", default="cifar10")
-ap.add_argument("--aggregator", default="zoo/aggregator.joblib"); ap.add_argument("--out", default="reports")
+ap.add_argument("--aggregator", default="zoo_warp/aggregator.joblib"); ap.add_argument("--out", default="reports")
 ap.add_argument("--n-clean", type=int, default=500); ap.add_argument("--steps", type=int, default=200)
 ap.add_argument("--amp", dest="amp", action="store_true", default=None, help="force bf16 mixed precision (default: auto = on for CUDA and >64px inputs)"); ap.add_argument("--no-amp", dest="amp", action="store_false")
 ap.add_argument("--cache-dir", default=".bds_cache", help="resumable trigger-search cache (reused when model, images and settings match)"); ap.add_argument("--no-cache", action="store_true")
