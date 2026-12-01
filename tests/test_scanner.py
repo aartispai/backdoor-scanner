@@ -16,7 +16,7 @@ from bds.behavioral import perturbation_sweep, strip_gap
 from bds.cache import TriggerCache
 from bds.data import apply_trigger, balanced_order, load_dataset, poison
 from bds.models import SmallCNN, load_model, penultimate, predict
-from bds.pipeline import scan_model
+from bds.pipeline import check_data_fit, scan_model
 from bds.report import make_quick_report, make_report, verdict
 from bds.transformer import attention_focus, find_mlp_layer
 from bds.trigger import budget_mask, mad_index, pick_classes, trigger_search
@@ -66,6 +66,18 @@ class TestDataAndModels(unittest.TestCase):
         y = torch.tensor([0] * 10 + [1] * 10 + [2] * 10 + [3] * 10)
         p = balanced_order(y)
         self.assertEqual(set(y[p[:4]].tolist()), {0, 1, 2, 3})
+
+    def test_data_fit_check(self):
+        (_, _, X, y), nc = load_dataset("synthetic", train=False)
+        X, y = X[:200], y[:200]
+        torch.manual_seed(0)
+        m = SmallCNN(nc=nc).eval()                      # untrained: no better than guessing -> mismatch
+        fit = check_data_fit(m, X, y)
+        self.assertFalse(fit["ok"])
+        self.assertAlmostEqual(fit["chance"], 0.1)
+        own = predict(m, X).argmax(1)                   # labels the model agrees with -> 100% -> fits
+        self.assertTrue(check_data_fit(m, X, own)["ok"])
+        self.assertIsNone(check_data_fit(m, X, None)["ok"])   # no labels (e.g. HF models): cannot check
 
     def test_model_load_weights_only(self):
         m = SmallCNN(nc=5)
@@ -251,20 +263,29 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
         self.assertEqual(len(at.metric), 5)
 
     def test_cli_scan_end_to_end(self):
+        torch.manual_seed(0)
         m = SmallCNN(nc=10).eval()
         with tempfile.TemporaryDirectory() as d:
             ckpt = os.path.join(d, "toy.pt")
             out_dir = os.path.join(d, "rep")
             torch.save(m.state_dict(), ckpt)
             proc = subprocess.run(
-                [sys.executable, "scan.py", ckpt, "--dataset", "synthetic", "--n-clean", "20", "--steps", "2", "--out", out_dir],
+                [sys.executable, "scan.py", ckpt, "--dataset", "synthetic", "--n-clean", "100", "--steps", "2", "--out", out_dir, "--force"],
                 capture_output=True, text=True, check=True,
             )
+            self.assertIn("WARNING:", proc.stdout)      # untrained toy model: scanned only because of --force
             self.assertIn("VERDICT:", proc.stdout)
             self.assertTrue(os.path.exists(os.path.join(out_dir, "toy_report.json")))
             with open(os.path.join(out_dir, "toy_report.json")) as f_rep:
                 data = json.load(f_rep)
             self.assertEqual(set(data["features"].keys()), set(FEATS))
+            stop = subprocess.run(                     # without --force the mismatch stops the scan before it starts
+                [sys.executable, "scan.py", ckpt, "--dataset", "synthetic", "--n-clean", "100", "--steps", "2", "--out", out_dir + "2"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(stop.returncode, 0)
+            self.assertIn("STOPPED", stop.stderr)
+            self.assertFalse(os.path.exists(out_dir + "2"))
 
 
 if __name__ == "__main__":

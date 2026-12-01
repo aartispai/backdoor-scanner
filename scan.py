@@ -5,7 +5,7 @@ from bds.data import load_dataset
 DEFAULT_AGG = {"gtsrb": "zoo_gtsrb/aggregator.joblib"}
 N_SCAN = {"gtsrb": 860}     # must match make_zoo.N_SCAN so features are on the same scale as the calibration zoo
 from bds.models import load_model
-from bds.pipeline import scan_model
+from bds.pipeline import scan_model, check_data_fit, fit_message
 from bds.aggregate import heuristic
 from bds.report import make_report
 
@@ -20,6 +20,7 @@ ap.add_argument("--amp", dest="amp", action="store_true", default=None, help="fo
 ap.add_argument("--cache-dir", default=".bds_cache", help="resumable trigger-search cache (reused when model, images and settings match)"); ap.add_argument("--no-cache", action="store_true")
 ap.add_argument("--early-exit", action="store_true", help="skip the full scan if the cheap tests are clearly clean (faster, but 1/36 backdoored zoo models slipped through)")
 ap.add_argument("--allow-pickle", action="store_true", help="UNSAFE: full-model pickles can run code on load")
+ap.add_argument("--force", action="store_true", help="scan even if the model does not recognise the reference images (results will be meaningless)")
 a = ap.parse_args()
 if bool(a.model) == bool(a.hf): ap.error("give exactly one of: model path, or --hf REPO")
 a.aggregator = a.aggregator or DEFAULT_AGG.get(a.dataset, "zoo_warp/aggregator.joblib"); a.n_clean = a.n_clean or N_SCAN.get(a.dataset, 500)
@@ -35,6 +36,11 @@ if a.hf:
 else:
     (_, _, Xte, yte), nc = load_dataset(a.dataset, train=False)     # defender's small clean set = first n test images
     m = load_model(a.model, a.arch, nc, a.allow_pickle); name = os.path.splitext(os.path.basename(a.model))[0]
+if yte is not None:     # stop before a long, meaningless scan when the model does not match the reference dataset
+    fit = check_data_fit(m, Xte[:a.n_clean], yte[:a.n_clean])
+    if fit["ok"] is False:
+        if not a.force: raise SystemExit("STOPPED: " + fit_message(fit, a.dataset) + " (use --force to scan anyway)")
+        print("WARNING: " + fit_message(fit, a.dataset))
 res = scan_model(m, Xte[:a.n_clean], None if yte is None else yte[:a.n_clean], a.steps, lambda s, p: print(f"[{p:4.0%}] {s}"), a.max_classes, amp=a.amp, cache_dir=None if a.no_cache else a.cache_dir, early_exit=a.early_exit)
 if res.get("early_exit"): prob, mode = None, "quick screen (no aggregation)"
 elif os.path.exists(a.aggregator): prob, mode = joblib.load(a.aggregator).prob(res["features"]), "calibrated ensemble"

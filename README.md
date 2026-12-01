@@ -75,11 +75,11 @@ Each entry must include `backdoor`; `arch` is optional and defaults to the `--ar
 ## Scan a model from the command line
 
 ```powershell
-python scan.py zoo\bd_8.pt --dataset cifar10 --arch smallcnn `
+python scan.py zoo_cifar\bd_8.pt --dataset cifar10 --arch smallcnn `
   --aggregator zoo_warp\aggregator.joblib
 ```
 
-The command scans the selected model using clean reference examples, prints a verdict and detector evidence, and writes reports to `reports/` by default. If the aggregator file is missing, it uses an **uncalibrated heuristic** instead. You can set `--out`, `--n-clean`, and `--steps` to change the report directory, number of clean reference examples, and trigger-search effort. Run `python scan.py --help` for all options.
+Before scanning, it checks that the model actually recognises the reference images: if its accuracy is below twice random guessing (e.g. a model trained on a different dataset), it stops with an explanation, because every detector would be measuring noise. `--force` scans anyway. The command scans the selected model using clean reference examples, prints a verdict and detector evidence, and writes reports to `reports/` by default. If the aggregator file is missing, it uses an **uncalibrated heuristic** instead. You can set `--out`, `--n-clean`, and `--steps` to change the report directory, number of clean reference examples, and trigger-search effort. Run `python scan.py --help` for all options.
 
 The default dataset is `cifar10`, the default architecture is `smallcnn`, and the default aggregator is `zoo_warp/aggregator.joblib` (fitted on 41 CIFAR-10 models including warp attacks; cross-validated AUC 0.87, warp attacks flagged 6/10 out-of-fold). Use `--aggregator` to point at another one.
 
@@ -105,7 +105,7 @@ Works with `transformers` image-classification models (Hub id or local folder). 
 streamlit run app.py
 ```
 
-Choose the reference dataset and architecture, leave the aggregator path as `zoo_warp/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try one of the sample models in `zoo/`, select that file in the upload control. The app does not automatically choose a model from the zoo.
+Choose the reference dataset and architecture, leave the aggregator path as `zoo_warp/aggregator.joblib` (or enter another path), and upload a `.pt` or `.pth` model state dictionary. To try a sample model, upload one from `zoo_cifar/` with dataset `cifar10` and architecture `smallcnn` (e.g. `bd_8.pt` is backdoored, `clean_0.pt` is clean; see `zoo_cifar/labels.json`). The app does not automatically choose a model from the zoo.
 
 For a calibrated score, keep `zoo_warp/aggregator.joblib` (or generate your own with `make_zoo.py`) alongside the sample models. If it is absent, the app displays a score from the uncalibrated heuristic. The Streamlit app displays the report and lets you download its JSON data.
 
@@ -115,10 +115,10 @@ For a calibrated score, keep `zoo_warp/aggregator.joblib` (or generate your own 
 - `scan.py` — command-line scanner.
 - `make_zoo.py` — model-zoo generation, feature extraction, evaluation, and aggregator calibration.
 - `bds/` — scanner stages, model/dataset helpers, aggregation, and reporting.
-- `zoo/` — sample model weights for trying scans; `make_zoo.py` generates the aggregator and other zoo outputs.
+- `zoo_cifar/` — labelled CIFAR-10 sample models for trying scans (8 clean, 9 backdoored; ground truth in `labels.json`); other `zoo_*/` folders hold experiment zoos and aggregators. `zoo/` is `make_zoo.py`'s default output folder and is not tracked.
 - `requirements.txt` — Python dependencies.
 
-The root `.gitignore` excludes local environments, caches, datasets, and experiment output directories. The `zoo/` sample models are intentionally not ignored so they can be included in the repository. Review the staged files before pushing, especially if you add larger datasets or generated experiment directories.
+The root `.gitignore` excludes local environments, caches, datasets, and experiment output directories. The `zoo_cifar/` sample models are tracked so they can be included in the repository. Review the staged files before pushing, especially if you add larger datasets or generated experiment directories.
 
 ## Safety and limitations
 

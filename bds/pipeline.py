@@ -12,6 +12,25 @@ from .cache import TriggerCache
 # scan while missing 1/36 backdoored ones. Unvalidated on large transformers; early exit is opt-in for that reason.
 QUICK_EXIT = dict(skew=0.20, abs=1.5)
 
+# A model that has learned the reference images scores far above random guessing (1/num_classes). Below MIN_FIT x chance
+# it almost certainly was trained on a different dataset (e.g. a synthetic-data model shown CIFAR-10 photos), and every
+# detector would be measuring noise. Real zoo models sit at 6-7x chance on CIFAR-10.
+MIN_FIT = 2.0
+
+@torch.no_grad()
+def check_data_fit(m, X, y):
+    """Does the model actually recognise these reference images? Returns dict(acc, chance, ok); ok=None when there are no
+    usable labels (e.g. Hugging Face models whose classes differ from the reference dataset), so nothing can be checked."""
+    lg = predict(m, X); nc = lg.shape[1]; chance = 1.0 / nc
+    if y is None or int(y.max()) >= nc: return dict(acc=None, chance=chance, ok=None)    # labels must fit the model's classes
+    acc = (lg.argmax(1) == y).float().mean().item()
+    return dict(acc=acc, chance=chance, ok=acc >= MIN_FIT * chance)
+
+def fit_message(fit, dataset):
+    return (f"This model gets only {fit['acc']:.0%} right on the '{dataset}' reference images; random guessing gets {fit['chance']:.0%}. "
+            f"It was almost certainly trained on a different dataset, or you picked the wrong architecture. Every detector would be "
+            f"measuring noise, so the verdict would be meaningless. Pick the dataset and architecture the model was trained with.")
+
 def scan_model(m, X, y, steps=200, progress=lambda stage, frac: None, max_classes=None, bs=None, amp=None, cache_dir=None, early_exit=None):
     """amp: bf16 mixed precision (default: on for CUDA + inputs >64px). cache_dir: resumable trigger-search cache (None = off).
     early_exit: dict(skew=, abs=) or True for QUICK_EXIT. If the cheap tests are below both thresholds the full scan is skipped."""
