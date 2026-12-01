@@ -14,7 +14,7 @@ Includes per-attack breakdown, single-feature raw AUROC, QUICK_EXIT screen trade
 import argparse, glob, itertools, json, os
 import numpy as np
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
-from bds.aggregate import FEATS, GROUPS, LEGACY_FEATS, _lr, heuristic
+from bds.aggregate import FEATS, GROUPS, LEGACY_FEATS, CleanReference, _lr, heuristic
 from bds.pipeline import QUICK_EXIT
 from benchmark.metrics import NAN, auc, bootstrap_ci, brier, early_exit_stats, ece, operating_point, threshold_at_fpr
 
@@ -69,9 +69,11 @@ def splits(D):
 
 
 def methods(D):
-    """name -> (columns used by an LR aggregator) or callable(idx) -> raw scores."""
+    """name -> (columns used by an LR aggregator), callable(idx) -> raw scores, or ("clean_only", fit) -> judge fitted on
+    the CLEAN training models only (never sees a backdoored model)."""
     F = D["feats"]; col = lambda names: [F.index(c) for c in names if c in F]
     out = {"aggregator (all features)": col(F)}
+    out["clean-only judge (CleanReference)"] = ("clean_only", lambda rows: CleanReference().fit(rows, F))
     for g, cs in GROUPS.items():
         keep = col([c for c in F if c not in cs])
         if keep and len(keep) < len(F): out[f"aggregator minus {g}"] = keep
@@ -90,7 +92,11 @@ def run(D):
         y = D["y"][te]
         for mname, m in M.items():
             r = dict(family=fam, split=name, method=mname, n_train=len(tr), n_test=len(te), n_bd_test=int(y.sum()))
-            if callable(m):
+            if isinstance(m, tuple):                       # clean-only judge: fit on the clean TRAIN models only
+                as_rows = lambda ii: [dict(zip(D["feats"], D["X"][i])) for i in ii]
+                judge = m[1](as_rows(tr[D["y"][tr] == 0])); s = judge.score(as_rows(te)); s_tr = judge.score(as_rows(tr)); r["auc"] = auc(y, s)
+                thr = {f: threshold_at_fpr(D["y"][tr], s_tr, f) for f in (0.05, 0.01)}
+            elif callable(m):
                 s = m(te); s_tr = m(tr); r["auc"] = auc(y, s)
                 thr = {f: threshold_at_fpr(D["y"][tr], s_tr, f) for f in (0.05, 0.01)}
             else:
@@ -120,8 +126,8 @@ def summarize(rows):
     summary = {fam: {m: _agg_stats(rs) for m, rs in ms.items()} for fam, ms in out.items()}
     per_attack = {}
     for r in rows:
-        if r["family"] != "leave_attack_out" or r["method"] != "aggregator (all features)": continue
-        atk = r["split"].split("#", 1)[0]
+        if r["family"] != "leave_attack_out" or r["method"] not in ("aggregator (all features)", "clean-only judge (CleanReference)"): continue
+        atk = r["split"].split("#", 1)[0] + ("" if r["method"].startswith("aggregator") else " [clean-only judge]")
         per_attack.setdefault(atk, []).append(r)
     if per_attack:
         summary["leave_attack_out_by_attack"] = {atk: _agg_stats(rs) for atk, rs in sorted(per_attack.items())}

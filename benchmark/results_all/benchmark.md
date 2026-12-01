@@ -9,6 +9,7 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | method | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | aggregator (all features) | 6 | 0.93 (0.78) | 0.68 | 0.07 | 0.68 | 0.07 | 0.13 | 0.20 |
+| clean-only judge (CleanReference) | 6 | 0.91 (0.73) | 0.57 | 0.07 | 0.57 | 0.07 | n/a | n/a |
 | aggregator minus behavioural | 6 | 0.90 (0.72) | 0.36 | 0.08 | 0.36 | 0.08 | 0.15 | 0.23 |
 | aggregator minus activation | 6 | 0.95 (0.80) | 0.56 | 0.00 | 0.56 | 0.00 | 0.12 | 0.21 |
 | aggregator minus trigger_search | 6 | 0.89 (0.65) | 0.71 | 0.12 | 0.71 | 0.12 | 0.13 | 0.18 |
@@ -21,6 +22,7 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | method | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | aggregator (all features) | 2 | 0.81 (0.70) | 0.69 | 0.03 | 0.69 | 0.03 | 0.16 | 0.16 |
+| clean-only judge (CleanReference) | 2 | 0.84 (0.72) | 0.55 | 0.09 | 0.55 | 0.09 | n/a | n/a |
 | aggregator minus behavioural | 2 | 0.79 (0.73) | 0.25 | 0.00 | 0.25 | 0.00 | 0.17 | 0.12 |
 | aggregator minus activation | 2 | 0.84 (0.75) | 0.65 | 0.03 | 0.65 | 0.03 | 0.16 | 0.16 |
 | aggregator minus trigger_search | 2 | 0.78 (0.61) | 0.06 | 0.00 | 0.06 | 0.00 | 0.18 | 0.14 |
@@ -33,6 +35,7 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | method | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | aggregator (all features) | 12 | 0.84 (0.53) | 0.48 | 0.01 | 0.48 | 0.01 | 0.15 | 0.21 |
+| clean-only judge (CleanReference) | 12 | 0.84 (0.56) | 0.43 | 0.08 | 0.43 | 0.08 | n/a | n/a |
 | aggregator minus behavioural | 12 | 0.84 (0.47) | 0.40 | 0.01 | 0.40 | 0.01 | 0.15 | 0.22 |
 | aggregator minus activation | 12 | 0.84 (0.47) | 0.43 | 0.03 | 0.43 | 0.03 | 0.15 | 0.22 |
 | aggregator minus trigger_search | 12 | 0.84 (0.58) | 0.46 | 0.01 | 0.46 | 0.01 | 0.17 | 0.20 |
@@ -45,8 +48,11 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | held-out attack | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | held_out_blend | 4 | 0.97 (0.94) | 0.83 | 0.00 | 0.83 | 0.00 | 0.06 | 0.12 |
+| held_out_blend [clean-only judge] | 4 | 0.97 (0.93) | 0.73 | 0.08 | 0.73 | 0.08 | n/a | n/a |
 | held_out_patch | 4 | 0.98 (0.93) | 0.53 | 0.00 | 0.53 | 0.00 | 0.09 | 0.19 |
+| held_out_patch [clean-only judge] | 4 | 0.92 (0.79) | 0.35 | 0.08 | 0.35 | 0.08 | n/a | n/a |
 | held_out_warp | 4 | 0.56 (0.53) | 0.08 | 0.04 | 0.08 | 0.04 | 0.29 | 0.31 |
+| held_out_warp [clean-only judge] | 4 | 0.64 (0.56) | 0.21 | 0.08 | 0.21 | 0.08 | n/a | n/a |
 
 ## Single-feature raw AUROC (pooled)
 

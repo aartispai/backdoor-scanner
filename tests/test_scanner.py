@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 
 from bds.activation import neuron_elevation, trigger_activation
-from bds.aggregate import Aggregator, FEATS, LEGACY_FEATS, evaluate, heuristic
+from bds.aggregate import Aggregator, CleanReference, FEATS, LEGACY_FEATS, evaluate, heuristic
 from bds.behavioral import perturbation_sweep, strip_gap
 from bds.cache import TriggerCache
 from bds.data import apply_trigger, balanced_order, load_dataset, poison
@@ -198,6 +198,19 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
         for agg_path in ("zoo_warp/aggregator.joblib", "zoo_gtsrb/aggregator.joblib"):
             loaded_agg = joblib.load(agg_path)
             self.assertTrue(0.0 <= loaded_agg.prob(rows[-1]) <= 1.0)
+
+    def test_clean_reference_judge(self):
+        rng = np.random.RandomState(0)
+        clean = [dict(zip(FEATS, v)) for v in rng.normal(1.0, 0.1, (12, len(FEATS)))]
+        judge = CleanReference().fit(clean)
+        normal = dict(zip(FEATS, [1.0] * len(FEATS)))
+        warp_only = dict(normal, warp_anomaly=3.0, warp_asr_gap=3.0)          # only ONE family abnormal
+        small_mask = dict(normal, nc_l1_ratio=0.2)                             # lower mask ratio = more suspicious
+        s = judge.score([normal, warp_only, small_mask])
+        self.assertLess(s[0], 1.0)
+        self.assertGreater(s[1], 5.0)                                          # one abnormal family is enough
+        self.assertGreater(s[2], s[0])
+        self.assertEqual(judge.families([normal]).shape, (1, 4))
 
     def test_benchmark_on_existing_zoos(self):
         self.assertTrue(os.path.exists("zoo_cifar/features_eval.json"))

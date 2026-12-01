@@ -32,6 +32,30 @@ class Aggregator:
             return float(s.p.predict_proba(x)[0, 1])
     def save(s, path): joblib.dump(s, path)
 
+FAMILIES = {"patch search": ["nc_anomaly", "nc_asr_gap", "nc_l1_ratio"], "warp search": ["warp_anomaly", "warp_asr_gap"],
+            "behaviour": ["skew", "strip_gap"], "activation": ["abs_anom", "act_auc", "act_cluster"]}
+LOWER_IS_SUSPICIOUS = {"nc_l1_ratio"}        # every other feature: higher = more suspicious
+
+class CleanReference:
+    """Clean-only ("normal day") judge. The logistic aggregator learns clue weights from backdoored examples, so a clue
+    that never mattered for the attacks it trained on (e.g. the warp clues, when trained on patch + blend) gets ignored.
+    This judge never sees a backdoored model: it learns each clue's normal range from CLEAN models only (median / MAD),
+    then scores a model by how far its clues sit above that range, averaged within each detector family; the most
+    alarmed family is the score. A new kind of attack only has to make ONE family look abnormal to be flagged."""
+    def fit(s, clean_rows, feats=None):
+        s.feats = [c for c in (feats or FEATS) if all(c in r for r in clean_rows)]
+        C = s._orient(clean_rows); s.med = np.median(C, 0)
+        s.scale = np.maximum(1.4826 * np.median(np.abs(C - s.med), 0), 0.5 * C.std(0)) + 1e-6   # std floor: tiny clean sets
+        s.fam = {k: [s.feats.index(c) for c in v if c in s.feats] for k, v in FAMILIES.items()}
+        s.fam = {k: v for k, v in s.fam.items() if v}; return s
+    def _orient(s, rows):
+        return np.array([[(-1.0 if c in LOWER_IS_SUSPICIOUS else 1.0) * float(r[c]) for c in s.feats] for r in rows])
+    def families(s, rows):
+        """Per-family abnormality (robust z above the clean median), shape (n_models, n_families)."""
+        z = (s._orient(rows) - s.med) / s.scale
+        return np.stack([z[:, i].mean(1) for i in s.fam.values()], 1)
+    def score(s, rows): return s.families(rows).max(1)
+
 def tpr_at_fpr(y, p, target=0.05):
     """Detection rate while flagging at most `target` of clean models, plus the score threshold that achieves it."""
     fpr, tpr, thr = roc_curve(y, p); i = np.where(fpr <= target)[0][-1]; t = float(thr[i])

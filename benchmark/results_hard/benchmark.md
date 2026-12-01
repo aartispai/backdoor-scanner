@@ -9,6 +9,7 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | method | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | aggregator (all features) | 2 | 0.75 (0.64) | 0.41 | 0.12 | 0.41 | 0.12 | 0.23 | 0.25 |
+| clean-only judge (CleanReference) | 2 | 0.80 (0.73) | 0.49 | 0.25 | 0.49 | 0.25 | n/a | n/a |
 | aggregator minus behavioural | 2 | 0.68 (0.61) | 0.00 | 0.00 | 0.00 | 0.00 | 0.22 | 0.23 |
 | aggregator minus activation | 2 | 0.79 (0.73) | 0.35 | 0.12 | 0.35 | 0.12 | 0.21 | 0.23 |
 | aggregator minus trigger_search | 2 | 0.73 (0.64) | 0.31 | 0.06 | 0.31 | 0.06 | 0.20 | 0.19 |
@@ -21,6 +22,7 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | method | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | aggregator (all features) | 12 | 0.78 (0.22) | 0.17 | 0.06 | 0.17 | 0.06 | 0.23 | 0.29 |
+| clean-only judge (CleanReference) | 12 | 0.87 (0.61) | 0.38 | 0.08 | 0.38 | 0.08 | n/a | n/a |
 | aggregator minus behavioural | 12 | 0.76 (0.17) | 0.14 | 0.06 | 0.14 | 0.06 | 0.25 | 0.30 |
 | aggregator minus activation | 12 | 0.79 (0.17) | 0.08 | 0.06 | 0.08 | 0.06 | 0.22 | 0.30 |
 | aggregator minus trigger_search | 12 | 0.71 (0.50) | 0.29 | 0.06 | 0.29 | 0.06 | 0.25 | 0.26 |
@@ -33,8 +35,11 @@ Mean AUROC across splits (min in parentheses). TPR / FPR use thresholds fixed on
 | held-out attack | splits | AUROC | TPR@5%FPR | FPR obtained | TPR@1%FPR | FPR obtained | Brier | ECE |
 |---|---|---|---|---|---|---|---|---|
 | held_out_blend | 4 | 0.89 (0.83) | 0.42 | 0.08 | 0.42 | 0.08 | 0.14 | 0.13 |
+| held_out_blend [clean-only judge] | 4 | 0.93 (0.89) | 0.58 | 0.08 | 0.58 | 0.08 | n/a | n/a |
 | held_out_patch | 4 | 0.99 (0.94) | 0.08 | 0.00 | 0.08 | 0.00 | 0.11 | 0.22 |
+| held_out_patch [clean-only judge] | 4 | 0.97 (0.89) | 0.38 | 0.08 | 0.38 | 0.08 | n/a | n/a |
 | held_out_warp | 4 | 0.46 (0.22) | 0.00 | 0.08 | 0.00 | 0.08 | 0.45 | 0.53 |
+| held_out_warp [clean-only judge] | 4 | 0.71 (0.61) | 0.17 | 0.08 | 0.17 | 0.08 | n/a | n/a |
 
 ## Single-feature raw AUROC (pooled)
 
