@@ -21,10 +21,11 @@ class TriggerCache:
     def __init__(s, root, m, X, **settings):
         s.root = root; os.makedirs(root, exist_ok=True)
         s.base = _h(VERSION, model_hash(m), tensor_hash(X), sorted(settings.items()))
-    def _path(s, target): return os.path.join(s.root, f"trig_{s.base[:24]}_{target}.pt")
-    def get(s, target):
-        p = s._path(target)
+    def _path(s, target, kind="trig"): return os.path.join(s.root, f"{kind}_{s.base[:24]}_{target}.pt")
+    def get(s, target, kind="trig"):
+        p = s._path(target, kind)
         try: return torch.load(p, weights_only=True) if os.path.exists(p) else None
         except Exception: return None          # corrupt/partial file: recompute
-    def put(s, target, mk, pt):
-        p = s._path(target); torch.save((mk, pt), p + ".part"); os.replace(p + ".part", p)
+    def put(s, target, *vals, kind="trig"):
+        p = s._path(target, kind); payload = vals[0] if len(vals) == 1 else vals
+        torch.save(payload, p + ".part"); os.replace(p + ".part", p)

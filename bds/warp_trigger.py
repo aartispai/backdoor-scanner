@@ -43,12 +43,15 @@ def _asr(m, Xv, base, t, flow):
     dev = next(m.parameters()).device      # images and flow must share a device (Xv lives on CPU, flow came back from the GPU)
     return (predict(m, apply_flow(Xv[sel].to(dev), flow.to(dev))).argmax(1) == t).float().mean().item()
 
-def warp_search(m, X, steps=200, progress=None, bs=128, classes=None):
+def warp_search(m, X, steps=200, progress=None, bs=128, classes=None, cache=None):
     """classes: subset to search (same subset as the patch search for many-class models); default all."""
     n = int(.7 * len(X)); Xo, Xv = X[:n], X[n:]; base = predict(m, Xv).argmax(1); classes = classes or list(range(predict(m, X[:2]).shape[1])); nc = len(classes)
     flows, mags, asr = {}, [], []
     for j, t in enumerate(classes):
-        fl, mg = reverse_warp(m, Xo, t, steps, bs=bs, seed=t); flows[t] = fl; mags.append(mg); asr.append(_asr(m, Xv, base, t, fl))
+        hit = cache.get(t, kind="warp") if cache else None
+        fl, mg = hit if hit is not None else reverse_warp(m, Xo, t, steps, bs=bs, seed=t)
+        if cache and hit is None: cache.put(t, fl, mg, kind="warp")
+        flows[t] = fl; mags.append(mg); asr.append(_asr(m, Xv, base, t, fl))
         if progress: progress(j + 1, nc)
     an = mad_index(mags); bi = max(range(nc), key=lambda i: an[i]); best = classes[bi]
     return dict(classes=classes, mag=mags, asr=asr, anomaly=an, best=best, flows=flows,

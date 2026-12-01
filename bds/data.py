@@ -13,7 +13,7 @@ def _cifar_split(root, split):
     """CIFAR-10 from a fast Hugging Face mirror (toronto.edu is often very slow), cached as a .pt tensor file."""
     import os, io, urllib.request
     os.makedirs(root, exist_ok=True); cache = os.path.join(root, f"cifar10_{split}.pt")
-    if os.path.exists(cache): return torch.load(cache)
+    if os.path.exists(cache): return torch.load(cache, weights_only=True)
     import pandas as pd, numpy as np
     from PIL import Image
     pq = os.path.join(root, f"cifar10_{split}.parquet")

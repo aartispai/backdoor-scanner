@@ -1,7 +1,6 @@
 """Explainable security report: JSON + Markdown + trigger visualisation."""
-import json, os, numpy as np, matplotlib
+import json, os, numpy as np
 from .trigger import BUDGET
-matplotlib.use("Agg"); import matplotlib.pyplot as plt
 
 def verdict(p): return "LIKELY BACKDOORED" if p >= .8 else "SUSPICIOUS - MANUAL REVIEW" if p >= .4 else "NO STRONG EVIDENCE OF BACKDOOR"
 
@@ -44,7 +43,8 @@ def make_quick_report(name, res, mode, out_dir="reports"):
           "Only the cheap tests ran and both were below the quick-exit thresholds. Trigger search, STRIP and activation clustering were **not** run, "
           "so this is weaker evidence than a full scan. On the calibration zoos this screen skipped about a third of clean models but also 1 of 36 backdoored ones.", "", "## Evidence"]
     md += [f"- quiet - {e['detector']}: {e['detail']}" for e in rep["evidence"]]
-    open(os.path.join(out_dir, f"{name}_report.md"), "w").write("\n".join(md)); json.dump(rep, open(os.path.join(out_dir, f"{name}_report.json"), "w"), indent=1)
+    with open(os.path.join(out_dir, f"{name}_report.md"), "w") as f_md: f_md.write("\n".join(md))
+    with open(os.path.join(out_dir, f"{name}_report.json"), "w") as f_js: json.dump(rep, f_js, indent=1)
     return rep
 
 def make_report(name, res, prob, mode, out_dir="reports"):
@@ -54,17 +54,28 @@ def make_report(name, res, prob, mode, out_dir="reports"):
         suspected_target_class=t, clean_accuracy=res["clean_acc"], classes_searched=T["classes"], mixed_precision=res.get("amp", False), transformer=res.get("transformer"), features=f, evidence=ev,
         mask_l1_per_class=T["l1"], anomaly_index_per_class=T["anomaly"])
     mk, pt = T["masks"][t].numpy(), T["pats"][t].numpy()
-    fig, ax = plt.subplots(1, 4, figsize=(15, 3.4))
-    ax[0].imshow(mk[0], cmap="gray", vmin=0, vmax=1); ax[0].set_title("Reconstructed mask")
-    ax[1].imshow(pt.transpose(1, 2, 0).clip(0, 1)); ax[1].set_title("Reconstructed pattern")
-    ax[2].imshow((mk * pt).transpose(1, 2, 0).clip(0, 1)); ax[2].set_title("Trigger (mask x pattern)")
-    cols = ["crimson" if c == t else "steelblue" for c in T["classes"]]
-    ax[3].bar(range(len(T["l1"])), T["l1"], color=cols); ax[3].axhline(np.median(T["l1"]), ls="--", c="gray"); ax[3].set_title("Mask L1 per class")
-    for a in ax[:3]: a.axis("off")
-    png = os.path.join(out_dir, f"{name}_trigger.png"); fig.tight_layout(); fig.savefig(png, dpi=120); plt.close(fig)
+    png = os.path.join(out_dir, f"{name}_trigger.png")
+    try:
+        import matplotlib
+        matplotlib.use("Agg"); import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(1, 4, figsize=(15, 3.4))
+        ax[0].imshow(mk[0], cmap="gray", vmin=0, vmax=1); ax[0].set_title("Reconstructed mask")
+        ax[1].imshow(pt.transpose(1, 2, 0).clip(0, 1)); ax[1].set_title("Reconstructed pattern")
+        ax[2].imshow((mk * pt).transpose(1, 2, 0).clip(0, 1)); ax[2].set_title("Trigger (mask x pattern)")
+        cols = ["crimson" if c == t else "steelblue" for c in T["classes"]]
+        ax[3].bar(range(len(T["l1"])), T["l1"], color=cols); ax[3].axhline(np.median(T["l1"]), ls="--", c="gray"); ax[3].set_title("Mask L1 per class")
+        for a in ax[:3]: a.axis("off")
+        fig.tight_layout(); fig.savefig(png, dpi=120); plt.close(fig)
+    except ImportError:
+        from PIL import Image
+        m_rgb = np.repeat((mk[0].clip(0, 1) * 255).astype(np.uint8)[..., None], 3, axis=2)
+        p_rgb = (pt.transpose(1, 2, 0).clip(0, 1) * 255).astype(np.uint8)
+        t_rgb = ((mk * pt).transpose(1, 2, 0).clip(0, 1) * 255).astype(np.uint8)
+        strip = np.concatenate([m_rgb, p_rgb, t_rgb], axis=1)
+        Image.fromarray(strip).resize((strip.shape[1] * 4, strip.shape[0] * 4), Image.NEAREST).save(png)
     md = [f"# Model Security Report: {name}", f"**Verdict:** {rep['verdict']}  ", f"**P(backdoor):** {prob:.2f} ({mode})  ",
           f"**Suspected target class:** {t}  ", f"**Clean accuracy on scan set:** {'n/a (reference labels do not match model classes)' if res['clean_acc'] is None else format(res['clean_acc'], '.1%')}", "", "## Evidence"]
     md += [f"- {'**FIRED**' if e['fired'] else 'quiet'} - {e['detector']}: {e['detail']}" for e in ev] + ["", f"![trigger]({os.path.basename(png)})"]
-    open(os.path.join(out_dir, f"{name}_report.md"), "w").write("\n".join(md))
-    json.dump(rep, open(os.path.join(out_dir, f"{name}_report.json"), "w"), indent=1)
+    with open(os.path.join(out_dir, f"{name}_report.md"), "w") as f_md: f_md.write("\n".join(md))
+    with open(os.path.join(out_dir, f"{name}_report.json"), "w") as f_js: json.dump(rep, f_js, indent=1)
     rep["trigger_png"] = png; return rep

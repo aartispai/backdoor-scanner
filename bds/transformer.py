@@ -12,7 +12,9 @@ from .models import last_module, amp_ctx
 from .trigger import BUDGET
 
 def find_mlp_layer(m):
-    """Last block's MLP expansion Linear (out >= 2x in, not the classifier). None for models without MLP blocks (e.g. ResNet)."""
+    """Last block's MLP expansion Linear (out >= 2x in, not the classifier). None for CNNs without MLP/LayerNorm blocks."""
+    if not any(isinstance(x, nn.LayerNorm) for x in m.modules()) and not hasattr(m, "attention_maps"):
+        return None
     try: clf = last_module(m, nn.Linear)
     except IndexError: return None
     c = [x for x in m.modules() if isinstance(x, nn.Linear) and x is not clf and x.out_features >= 2 * x.in_features]

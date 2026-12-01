@@ -5,9 +5,14 @@ zoo/
 zoo_cifar/
 zoo_hard/
 zoo_synth/
-zoo_gtsrb/
+zoo_gtsrb/*
+!zoo_gtsrb/aggregator.joblib
+!zoo_gtsrb/features_eval.json
+!zoo_gtsrb/labels.json
 zoo_gtsrb_smoke/
 .bds_cache/
+.pytest_cache/
+.DS_Store
 logs/
 zoo_warp/*
 !zoo_warp/aggregator.joblib

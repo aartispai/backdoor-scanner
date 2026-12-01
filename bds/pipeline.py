@@ -35,7 +35,7 @@ def _scan(m, X, y, steps, progress, max_classes, bs, cache_dir, early_exit, H):
         return res
     cache = TriggerCache(cache_dir, m, X, steps=steps, bs=bs, classes=max_classes, amp=models.AMP["on"]) if cache_dir else None
     progress("Trigger search", .35); T = trigger_search(m, X, steps, lambda i, n: progress("Trigger search", .35 + .25 * i / n), max_classes, bs, cache)
-    progress("Warp trigger search", .6); W = warp_search(m, X, steps, lambda i, n: progress("Warp trigger search", .6 + .2 * i / n), bs=bs, classes=T["classes"])
+    progress("Warp trigger search", .6); W = warp_search(m, X, steps, lambda i, n: progress("Warp trigger search", .6 + .2 * i / n), bs=bs, classes=T["classes"], cache=cache)
     t = T["best"]; j = T["classes"].index(t); mk, pt = T["masks"][t], T["pats"][t]; trig = lambda x: (1 - mk) * x + mk * pt
     progress("Cross-validating candidate trigger", .85)
     S = strip_gap(m, X, trig); C = trigger_activation(m, X, trig, t)

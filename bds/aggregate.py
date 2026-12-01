@@ -22,7 +22,14 @@ LEGACY_FEATS = ["nc_anomaly", "nc_asr_gap", "nc_l1_ratio", "skew", "abs_anom", "
 class Aggregator:
     # An aggregator remembers the feature list it was fitted on, so older saved ones (no `feats`) keep working.
     def fit(s, rows, y): s.feats = list(FEATS); s.p = _lr().fit([vec(r) for r in rows], y); return s
-    def prob(s, f): return float(s.p.predict_proba([[float(f[c]) for c in getattr(s, "feats", LEGACY_FEATS)]])[0, 1])
+    def prob(s, f):
+        x = [[float(f[c]) for c in getattr(s, "feats", LEGACY_FEATS)]]
+        try: return float(s.p.predict_proba(x)[0, 1])
+        except AttributeError:
+            # Handle sklearn >=1.8 LogisticRegression pickles loaded under sklearn <1.8 (missing `multi_class`).
+            for _, step in getattr(s.p, "steps", []):
+                if isinstance(step, LogisticRegression) and not hasattr(step, "multi_class"): step.multi_class = "auto"
+            return float(s.p.predict_proba(x)[0, 1])
     def save(s, path): joblib.dump(s, path)
 
 def tpr_at_fpr(y, p, target=0.05):

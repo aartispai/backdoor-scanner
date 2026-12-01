@@ -86,12 +86,12 @@ The default dataset is `cifar10`, the default architecture is `smallcnn`, and th
 ## Scan a Hugging Face model
 
 ```powershell
-python scan.py --hf aaraki/vit-base-patch16-224-in21k-finetuned-cifar10 --dataset cifar10 --aggregator zoo_cifarggregator.joblib
+python scan.py --hf aaraki/vit-base-patch16-224-in21k-finetuned-cifar10 --dataset cifar10 --aggregator zoo_cifar/aggregator.joblib
 ```
 
 Works with `transformers` image-classification models (Hub id or local folder). Weights are loaded from **safetensors only** with `trust_remote_code` off, so scanning an untrusted repo cannot run its code; pickle-only repos are refused. Use `--revision <commit>` to pin a version.
 
-- Reference images are resized to the model's input size (usually 224px). For models whose classes differ from `--dataset` (e.g. ImageNet), pass `--images path	o\clean_images`.
+- Reference images are resized to the model's input size (usually 224px). For models whose classes differ from `--dataset` (e.g. ImageNet), pass `--images path/to/clean_images`.
 - Models with more than 50 classes search a subset (the most-predicted classes plus a random sample); override with `--max-classes`.
 - Clean accuracy is reported as n/a (label order is not matched).
 - **Speed:** bf16 mixed precision is automatic on CUDA for inputs larger than 64px (`--amp` / `--no-amp` to force). Trigger-search results are cached per class in `.bds_cache/` (keyed by model weights, reference images and settings), so re-scans are faster and interrupted scans resume; `--no-cache` disables it.
@@ -131,26 +131,28 @@ The root `.gitignore` excludes local environments, caches, datasets, and experim
 
 ```powershell
 python -m benchmark.run_benchmark --zoos zoo_cifar zoo_hard --out benchmark/results
+python -m benchmark.run_benchmark --zoos zoo_cifar zoo_hard zoo_gtsrb --out benchmark/results_all
 ```
 
 Computed from cached zoo features (`features_eval.json`), so it does not re-scan models and takes under a minute. The aggregator is always scored on models it was not fitted on:
 
-- **cross_zoo**: fit on one zoo, test on another.
-- **leave_arch_out**: hold out one architecture.
-- **leave_attack_out**: hold out one attack, plus held-out clean models.
+- **cross_zoo**: fit on one zoo, test on another (including CIFAR-10 ↔ GTSRB cross-dataset transfer).
+- **leave_arch_out**: hold out one architecture (`smallcnn` vs `resnet18`).
+- **leave_attack_out**: hold out one attack (`patch`, `blend`, `warp`), plus held-out clean models, reported both overall and per held-out attack.
+- **Early-exit & CNN → ViT transfer**: evaluates `QUICK_EXIT` skip/miss rates, raw single-feature AUROC, ECE/Brier calibration, and CNN-fitted transfer onto `reports_vit/` (when present).
 
-TPR@5%/1% FPR use thresholds chosen on out-of-fold *training* predictions and then applied unchanged to the test set, so the obtained FPR is reported next to them. The same test sets also score NC-only, STRIP-only, the rule-based heuristic, and the aggregator with each stage group removed. Outputs: `benchmark/results/benchmark.{json,md}`.
+TPR@5%/1% FPR use thresholds chosen on *training* predictions (out-of-fold for learned models, raw scores for baselines) and then applied unchanged to the test set, so the obtained FPR is reported next to them. Outputs: `benchmark/results*/benchmark.{json,md}`.
 
-Current result on `zoo_hard` alone (30 models, 18 backdoored, all 10 features including the warp-search ones; `python -m benchmark.run_benchmark --zoos zoo_hard`):
+Summary across all 57 models (`zoo_cifar` + `zoo_hard` + `zoo_gtsrb`, 33 backdoored, all 10 features; `benchmark/results_all/benchmark.md`):
 
 | split | aggregator AUROC | Neural-Cleanse only | STRIP only | rule-based heuristic |
 |---|---|---|---|---|
-| leave-arch-out | 0.75 | 0.71 | 0.64 | 0.73 |
-| leave-attack-out | 0.78 | 0.69 | 0.65 | 0.74 |
+| cross-zoo (6 splits) | 0.93 | 0.86 | 0.81 | 0.91 |
+| leave-arch-out (2 splits) | 0.81 | 0.79 | 0.67 | 0.80 |
+| leave-attack-out (12 splits) | 0.84 | 0.72 | 0.74 | 0.82 |
 
-Per held-out attack (AUROC): patch 0.94-1.00, blend 0.83-0.94, **warp 0.22-0.67**.
+Per held-out attack (57-model pool, aggregator AUROC): `blend` **0.97**, `patch` **0.98**, `warp` **0.56** (on `zoo_hard` alone: `patch` 0.94–1.00, `blend` 0.83–0.94, `warp` 0.22–0.67).
 
-- The aggregator beats each single detector, but the margin is modest and the CIs are wide (about 0.3 to 1.0), so these figures are indicative only.
-- A held-out **warp** attack is not detected (TPR 0 at the 5% FPR operating point). The warp-search features do carry signal on warp models (raw AUROC: `warp_asr_gap` 0.85, `warp_anomaly` 0.74). But when warp is held out, the aggregator is fitted on patch and blend, where `warp_asr_gap` points the opposite way (0.22), so it cannot learn to use it. Warp is detectable when it is in the training zoo; detecting an unseen attack family is what remains unsolved.
-- Detection also drops when an architecture is held out (ResNet-18 held out: AUROC 0.64 [0.31, 0.91]).
-- An earlier run on `zoo_cifar` + `zoo_hard` with the 8 older features (47 models) gave aggregator AUROC 0.92 cross-zoo, 0.78 leave-arch-out and 0.84 leave-attack-out. Rerun it with `--zoos zoo_cifar zoo_hard` once `zoo_cifar` is re-scanned to get warp features there too.
+- The aggregator beats each single detector overall, and on `CNN -> ViT` transfer (7 ViTs in `reports_vit/`) reaches AUROC **1.00** (TPR@0.5 **0.80**, FPR@0.5 **0.00**; only `bd_warp_0` is below 0.5 at 0.38).
+- A held-out **warp** attack is still poorly detected when unseen during training (TPR@5%FPR 0.08 on the 57-model pool, 0.00 on `zoo_hard`). The warp-search features carry signal when warp is in the training zoo, but when warp is held out the aggregator is fitted on patch and blend only.
+- Detection also drops when `resnet18` is held out (AUROC 0.70 [0.38, 0.97] across 57 models; 0.64 [0.31, 0.91] on `zoo_hard`).

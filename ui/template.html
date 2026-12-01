@@ -126,7 +126,7 @@ const D=/*__DATA__*/null;
 const $=s=>document.querySelector(s),NS="http://www.w3.org/2000/svg";
 const TONES={ok:"#4ade80",warn:"#fbbf24",bad:"#fb7185",idle:"#34e0c2"};
 const tone=D.tone||"idle",TC=TONES[tone];document.documentElement.style.setProperty("--tone",TC);
-const done=D.kind==="done"||D.kind==="sample",scanning=D.kind==="scanning",has=done&&D.l1;
+const done=D.kind==="done"||D.kind==="sample",scanning=D.kind==="scanning",has=done&&!!D.l1,hasEv=done&&Array.isArray(D.evidence)&&D.evidence.length>0;
 const REDUCED=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease=t=>1-Math.pow(1-t,3);
 function el(tag,at,par){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(par)par.appendChild(e);return e}
@@ -139,7 +139,7 @@ const stat=scanning?"Scanning":done?(D.kind==="sample"?"Sample report":"Scan com
 $("#chips").innerHTML=`<span class="chip"><i class="dot ${scanning?"live":""}"></i><b>${stat}</b></span>`+(D.name?`<span class="chip">Model <b>${esc(D.name)}</b></span>`:"")+`<span class="chip">${esc(D.arch)} · ${esc(D.dataset)}</span>`+(D.mode?`<span class="chip"><b>${esc(D.mode)}</b></span>`:"");
 $("#heroTitle").style.color=done?TC:"";$("#heroTitle").textContent=done?D.verdict:scanning?"Inspecting "+(D.name||"model")+"…":"Upload a model to begin";
 $("#samp").style.display=D.kind==="sample"?"inline-block":"none";
-$("#stageTxt").textContent=scanning?`Stage ${Math.max(D.stage,0)+1} of ${D.stages.length} · ${D.stages[Math.max(D.stage,0)]}`:done?`Suspected target ${cname(D.target)}`:"Layers, activations and candidate triggers are analysed here";
+$("#stageTxt").textContent=scanning?`Stage ${Math.max(D.stage,0)+1} of ${D.stages.length} · ${D.stages[Math.max(D.stage,0)]}`:done?(D.target!=null?`Suspected target ${cname(D.target)}`:"Quick screen completed"):"Layers, activations and candidate triggers are analysed here";
 $("#legend").innerHTML=`<span style="color:${TC}">●</span> signal flow`;
 
 /* pipeline list */
@@ -200,11 +200,11 @@ function gauge(box,p){
 
 /* detectors + evidence + trigger card */
 const SHORT=["Trigger search","Patch hijack","STRIP entropy","Neuron elevation","Spectral cluster"];
-const fired=has?D.evidence.filter(e=>e.fired).length:0;
+const coreEv=hasEv?D.evidence.slice(0,5):[],fired=coreEv.filter(e=>e.fired).length;
 $("#ticks").innerHTML=Array.from({length:40},(_,i)=>`<i data-i="${i}"></i>`).join("");
-$("#dlist").innerHTML=SHORT.map((n,i)=>{const e=has&&D.evidence[i];return `<div class="drow ${e&&e.fired?"on":""}"><span class="p"></span>${n}<em>${has?(e.fired?"fired":"quiet"):"—"}</em></div>`}).join("");
+$("#dlist").innerHTML=SHORT.map((n,i)=>{const e=has&&coreEv[i];return `<div class="drow ${e&&e.fired?"on":""}"><span class="p"></span>${n}<em>${e?(e.fired?"fired":"quiet"):"—"}</em></div>`}).join("");
 if(has){const on=Math.round(fired/5*40);document.querySelectorAll(".ticks i").forEach((t,i)=>{if(i<on)setTimeout(()=>t.classList.add("on"),REDUCED?0:300+i*28)});$("#fN").innerHTML=`<span id="fc">0</span> / 5 <small class="${fired>=3?"dn":fired?"mute":"up"}">${fired>=3?"majority flagged":fired?"partial":"none flagged"}</small>`;count($("#fc"),fired,v=>Math.round(v),900)}
-if(has){$("#ev").innerHTML=D.evidence.map((e,i)=>`<div class="row" style="animation-delay:${i*90}ms"><div><span class="tag ${e.fired?"f":"q"}">${e.fired?"FIRED":"QUIET"}</span></div><div><div class="n">${esc(e.detector)}</div><div class="d">${esc(e.detail)}</div></div></div>`).join("");$("#evSub").textContent=`${fired} of ${D.evidence.length} detectors fired`}
+if(hasEv){$("#ev").innerHTML=D.evidence.map((e,i)=>`<div class="row" style="animation-delay:${i*90}ms"><div><span class="tag ${e.fired?"f":"q"}">${e.fired?"FIRED":"QUIET"}</span></div><div><div class="n">${esc(e.detector)}</div><div class="d">${esc(e.detail)}</div></div></div>`).join("");$("#evSub").textContent=has?`${fired} of 5 core detectors fired`:`${D.evidence.filter(e=>e.fired).length} of ${D.evidence.length} quick checks fired`}
 else $("#ev").innerHTML=`<div class="note">${scanning?"Evidence appears here as soon as the scan finishes.":"Run a scan to see per-detector findings with plain-language explanations."}</div>`;
 
 function drawImg(c,data,w,h,kind){c.width=w;c.height=h;const x=c.getContext("2d"),im=x.createImageData(w,h),N=w*h;
@@ -222,13 +222,14 @@ if(has){const mn=D.l1.map(v=>v),i=D.target;const med=[...mn].sort((a,b)=>a-b)[mn
  $("#barsBig").innerHTML=`${mn[i].toFixed(1)} <small class="${mn[i]<med?"up":"dn"}">${(mn[i]/(med||1)).toFixed(2)}× median class</small>`;
  $("#areaBig").innerHTML=`${D.anomaly[i].toFixed(2)} <small class="${D.anomaly[i]>2?"dn":"up"}">${D.anomaly[i]>2?"outlier":"within normal"}</small>`;
  requestAnimationFrame(()=>{barChart($("#bars"),mn,i);areaChart($("#area"),D.anomaly,i)});
- $("#gSub").textContent=`Scoring: ${D.mode}`;$("#gL").textContent=`clean accuracy ${(D.clean_acc*100).toFixed(1)}%`;$("#gV").textContent=D.verdict;gauge($("#gauge"),D.prob)}
-else{[cB,cA].forEach(c=>{c.classList.add("empty");if(scanning)c.classList.add("shimmer");c.dataset.msg=scanning?"computing…":"awaiting scan"});
- $("#bars").innerHTML=$("#area").innerHTML="";$("#gL").textContent=scanning?"computing":"awaiting scan";gauge($("#gauge"),0);$("#gN").textContent="–"}
+ $("#gSub").textContent=`Scoring: ${D.mode}`;$("#gL").textContent=D.clean_acc==null?"clean accuracy n/a":`clean accuracy ${(D.clean_acc*100).toFixed(1)}%`;$("#gV").textContent=D.verdict;gauge($("#gauge"),D.prob)}
+else{[cB,cA].forEach(c=>{c.classList.add("empty");if(scanning)c.classList.add("shimmer");c.dataset.msg=scanning?"computing…":D.early_exit?"skipped (quick screen)":"awaiting scan"});
+ $("#bars").innerHTML=$("#area").innerHTML="";$("#gSub").textContent=D.early_exit?`Scoring: ${D.mode}`:"Ensemble probability";$("#gL").textContent=scanning?"computing":D.early_exit?(D.clean_acc==null?"clean accuracy n/a":`clean accuracy ${(D.clean_acc*100).toFixed(1)}%`):"awaiting scan";$("#gV").textContent=D.early_exit?D.verdict:"";gauge($("#gauge"),0);$("#gN").textContent="–"}
 
 /* ---------- hero: isometric model anatomy ---------- */
 const SPEC={smallcnn:[["Conv 3→32",46,9],["Conv 32→32",46,9],["Conv 32→64",34,15],["Conv 64→64",24,15],["Pool + flatten",12,15],["FC 128",8,24]],
- resnet18:[["Stem",46,8],["Layer1·a",42,10],["Layer1·b",42,10],["Layer2·a",34,14],["Layer2·b",34,14],["Layer3·a",26,18],["Layer3·b",26,18],["Layer4·a",18,22],["Layer4·b",18,22],["Pool",9,22],["FC",8,26]]};
+ resnet18:[["Stem",46,8],["Layer1·a",42,10],["Layer1·b",42,10],["Layer2·a",34,14],["Layer2·b",34,14],["Layer3·a",26,18],["Layer3·b",26,18],["Layer4·a",18,22],["Layer4·b",18,22],["Pool",9,22],["FC",8,26]],
+ vit:[["Patch Emb",44,10],["Block 1",36,16],["Block 2",36,16],["Block 3",36,16],["Block 4",36,16],["MLP",20,22],["CLS Head",10,24]]};
 const L=SPEC[D.arch]||SPEC.smallcnn,NL=L.length,STEP=NL>8?24:38,TH=NL>8?7:10,NC=D.nc||10;
 const iso=(x,y,z)=>[x*.95-y*.45,x*.2+y*.38-z];
 const slabs=L.map((l,i)=>({x:(i+1)*STEP,y:0,a:TH,b:l[1],h:l[2]}));
@@ -262,9 +263,10 @@ let box3={A:null,B:null,C:null},anchors={};
 function layoutCallouts(){
  const pA=P(inp.x,0,inp.h),pB=P(slabs[Math.min(NL-1,Math.floor(NL*.55))].x,0,slabs[Math.min(NL-1,Math.floor(NL*.55))].h),t=D.target??0,pC=P(outs[t].x,outs[t].y,outs[t].z);
  const bt=D.stage===1&&scanning;
- const infoA=`<div class="k">${done?"Trigger footprint":"Reference set"}</div>`+(done?`<div class="v">${D.mask_pct.toFixed(1)}% of image</div><div class="r">mask L1<b>${D.l1[D.target].toFixed(1)}</b></div>`:`<div class="v">${esc(D.dataset)}</div><div class="r">images<b>${D.n_scan}</b></div>`);
- const infoB=`<div class="k">${done?"Detectors":SCP?"Now inspecting":"Architecture"}</div>`+(done?`<div class="v">${fired} of 5 fired</div><div class="r">clean acc<b>${(D.clean_acc*100).toFixed(1)}%</b></div>`:SCP?`<div class="v" style="color:${SCP.col}">${SCP.name}</div><div class="r">scope<b>${SCP.desc}</b></div>`:`<div class="v">${esc(D.arch)}</div><div class="r">layers shown<b>${NL}</b></div>`);
- const infoC=`<div class="k">${done?"Suspected target":"Output"}</div>`+(done?`<div class="v">class ${esc(cname(D.target))}</div><div class="r">P(backdoor)<b>${D.prob.toFixed(2)}</b></div>`:`<div class="v">${NC} classes</div><div class="r">${scanning?"status":"verdict"}<b>${scanning?"scanning":"pending"}</b></div>`);
+ const accStr=D.clean_acc==null?"n/a":`${(D.clean_acc*100).toFixed(1)}%`;
+ const infoA=`<div class="k">${has?"Trigger footprint":"Reference set"}</div>`+(has?`<div class="v">${D.mask_pct.toFixed(1)}% of image</div><div class="r">mask L1<b>${D.l1[D.target].toFixed(1)}</b></div>`:`<div class="v">${esc(D.dataset)}</div><div class="r">images<b>${D.n_scan}</b></div>`);
+ const infoB=`<div class="k">${done?"Detectors":SCP?"Now inspecting":"Architecture"}</div>`+(has?`<div class="v">${fired} of 5 fired</div><div class="r">clean acc<b>${accStr}</b></div>`:done?`<div class="v">quick screen</div><div class="r">clean acc<b>${accStr}</b></div>`:SCP?`<div class="v" style="color:${SCP.col}">${SCP.name}</div><div class="r">scope<b>${SCP.desc}</b></div>`:`<div class="v">${esc(D.arch)}</div><div class="r">layers shown<b>${NL}</b></div>`);
+ const infoC=`<div class="k">${done?"Suspected target":"Output"}</div>`+(done?`<div class="v">${D.target!=null?"class "+esc(cname(D.target)):"none"}</div><div class="r">P(backdoor)<b>${D.prob==null?"n/a":D.prob.toFixed(2)}</b></div>`:`<div class="v">${NC} classes</div><div class="r">${scanning?"status":"verdict"}<b>${scanning?"scanning":"pending"}</b></div>`);
  const set=(id,html,x,y,up)=>{const e=$(id);e.innerHTML=html;const w=188,hh=e.offsetHeight||62;let left=Math.min(Math.max(x-w/2,12),VW-w-12),top=up?y-hh-62:y+46;top=Math.min(Math.max(top,56),VH-hh-40);e.style.left=left+"px";e.style.top=top+"px";e.classList.add("on");return{x:left+w/2,y:up?top+hh:top,ax:x,ay:y}};
  box3.A=set("#coA",infoA,pA[0],pA[1],true);box3.B=set("#coB",infoB,pB[0],pB[1]+4,false);box3.C=set("#coC",infoC,pC[0],pC[1],true)}
 function frame(ts){if(tab!=="anatomy"){requestAnimationFrame(frame);return}const t=ts/1000;cx.clearRect(0,0,VW,VH);

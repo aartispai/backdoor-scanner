@@ -15,23 +15,28 @@ def _tone(p): return "bad" if p >= .8 else "warn" if p >= .4 else "ok"
 
 
 def stage_index(name):
-    return STAGES.index(name) if name in STAGES else None
+    return next((i for i, s in enumerate(STAGES) if name.startswith(s)), None)
 
 
-def _base(kind, dataset, arch, nc=10, name="", stage=-1):
-    return dict(kind=kind, name=name, dataset=dataset, arch=arch, nc=nc, stage=stage, stages=STAGES, n_scan=500,
+def _base(kind, dataset, arch, nc=10, name="", stage=-1, n_scan=500):
+    return dict(kind=kind, name=name, dataset=dataset, arch=arch, nc=nc, stage=stage, stages=STAGES, n_scan=n_scan,
                 classes=CLASSES.get(dataset), tone="idle")
 
 
 def idle_view(dataset, arch): return _base("idle", dataset, arch)
 
 
-def scanning_view(dataset, arch, name, stage=-1, nc=10): return _base("scanning", dataset, arch, nc, name, stage)
+def scanning_view(dataset, arch, name, stage=-1, nc=10, n_scan=500): return _base("scanning", dataset, arch, nc, name, stage, n_scan=n_scan)
 
 
-def done_view(name, res, rep, prob, mode, dataset, arch, extras=None):
+def done_view(name, res, rep, prob, mode, dataset, arch, extras=None, n_scan=500):
+    if res.get("early_exit"):
+        v = _base("done", dataset, arch, name=name, n_scan=n_scan)
+        v.update(tone="ok", prob=None, verdict=rep["verdict"], target=None, clean_acc=None if res["clean_acc"] is None else float(res["clean_acc"]),
+                 mode=mode, early_exit=True, l1=None, evidence=rep["evidence"])
+        return v
     T, t = res["trigger"], res["target"]; m, p = T["masks"][t], T["pats"][t]
-    v = _base("done", dataset, arch, len(T["l1"]), name)
+    v = _base("done", dataset, arch, len(T["l1"]), name, n_scan=n_scan)
     v.update(tone=_tone(prob), prob=float(prob), verdict=rep["verdict"], target=int(t), clean_acc=None if res["clean_acc"] is None else float(res["clean_acc"]), mode=mode,
              l1=[float(x) for x in T["l1"]], anomaly=[float(x) for x in T["anomaly"]], mask_pct=float(m.sum() / m.numel() * 100),
              evidence=rep["evidence"],
@@ -59,7 +64,8 @@ def sample_view(dataset="cifar10", arch="smallcnn", folder="reports_cifar", name
 
 def html(view):
     data = json.dumps(view).replace("</", "<\\/")
-    return open(_TEMPLATE, encoding="utf-8").read().replace("/*__DATA__*/null", data)
+    with open(_TEMPLATE, encoding="utf-8") as f:
+        return f.read().replace("/*__DATA__*/null", data)
 
 
 def render(slot, view):
