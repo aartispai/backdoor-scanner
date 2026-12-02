@@ -243,6 +243,13 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
         qhtml = dashboard.html(qview)
         self.assertIn('"early_exit": true', qhtml)
 
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file("app.py", default_timeout=20).run()
+        self.assertFalse(at.exception)
+        at.radio[0].set_value("Benchmark Suite").run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.metric), 5)
+
     def test_cli_scan_end_to_end(self):
         m = SmallCNN(nc=10).eval()
         with tempfile.TemporaryDirectory() as d:

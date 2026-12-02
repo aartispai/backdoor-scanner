@@ -5,7 +5,8 @@ CSS = """
 <style>
 :root{--bg:#06080b;--panel:#0b0f15;--line:rgba(255,255,255,.08);--accent:#34e0c2}
 html,body,[data-testid="stAppViewContainer"],.stApp{background:var(--bg)!important;font-family:Inter,system-ui,"Segoe UI",sans-serif}
-[data-testid="stHeader"],[data-testid="stToolbar"],#MainMenu,footer{display:none!important}
+[data-testid="stToolbar"],#MainMenu,footer{display:none!important}
+[data-testid="stHeader"]{background:transparent!important;height:2.4rem!important}
 .block-container{padding:1.1rem 1.6rem 2rem!important;max-width:1500px}
 [data-testid="stSidebar"]{background:linear-gradient(180deg,#0b1016,#080b0f)!important;border-right:1px solid var(--line)}
 [data-testid="stSidebar"] .block-container,[data-testid="stSidebarContent"]{padding-top:1.2rem}
