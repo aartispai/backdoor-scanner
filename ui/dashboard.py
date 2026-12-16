@@ -41,6 +41,9 @@ def done_view(name, res, rep, prob, mode, dataset, arch, extras=None):
              evidence=rep["evidence"],
              trigger=dict(w=int(m.shape[-1]), h=int(m.shape[-2]), mask=[round(float(x), 3) for x in m.flatten()],
                           pattern=[round(float(x), 3) for x in p.flatten()]))
+    if T.get("snaps"):                     # mask snapshots from the trigger search, replayed in the report
+        side = int(len(next(iter(T["snaps"].values()))[0]) ** .5)
+        v["evolve"] = dict(side=side, steps=T["snap_steps"], classes=[c for c in T["classes"] if c in T["snaps"]], frames={str(c): T["snaps"][c] for c in T["snaps"]})
     if extras: v["extras"] = extras
     return v
 
@@ -69,7 +72,7 @@ def html(page, view):
 
 
 def report_height(view):
-    h = 2400 + (470 if view.get("extras") and view.get("trigger") else 0) + 64 * max(0, len(view.get("evidence", [])) - 5)
+    h = 2400 + (640 if view.get("evolve") else 0) + (470 if view.get("extras") and view.get("trigger") else 0) + 64 * max(0, len(view.get("evidence", [])) - 5)
     return h if view.get("trigger") or view.get("image") else h - 420
 
 

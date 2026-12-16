@@ -12,7 +12,10 @@ html,body,.stApp,[data-testid="stAppViewContainer"]{background:var(--paper)!impo
 [data-testid="stHeaderActionElements"],.stApp h1 a,.stApp h3 a,.stApp h4 a{display:none!important}
 [data-testid="stHeader"]{background:transparent!important;height:0}
 [data-testid="stToolbar"],[data-testid="stDecoration"],[data-testid="stStatusWidget"],#MainMenu,footer{display:none!important}
-.block-container,[data-testid="stMainBlockContainer"]{padding:1.6rem 3rem 3rem!important;max-width:1480px}
+.block-container,[data-testid="stMainBlockContainer"]{padding:1.6rem 2.5rem 2.5rem!important;max-width:none!important}
+/* edge to edge, no visible scrollbars (scrolling still works) */
+html,body,.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{scrollbar-width:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar,.stApp ::-webkit-scrollbar,[data-testid="stAppViewContainer"]::-webkit-scrollbar,[data-testid="stMain"]::-webkit-scrollbar{display:none}
 ::selection{background:var(--ink);color:var(--paper)}
 
 /* no sidebar: navigation lives in the top tab row */
