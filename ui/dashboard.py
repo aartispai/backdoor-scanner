@@ -1,4 +1,4 @@
-"""Presentation layer only: turns scanner output into view data and renders the dashboard.
+"""Presentation layer only: turns scanner output into view data and renders the page templates.
 Nothing here changes how a scan is run or scored."""
 import base64, json, os
 import streamlit as st
@@ -7,8 +7,10 @@ from bds.data import GTSRB_CLASSES
 STAGES = ["Behavioural testing", "Activation analysis", "Trigger search", "Warp trigger search",
           "Cross-validating candidate trigger", "Evidence aggregation"]
 CLASSES = {"cifar10": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"], "gtsrb": GTSRB_CLASSES}
-_TEMPLATE = os.path.join(os.path.dirname(__file__), "template.html")
-HEIGHT = 1890
+_DIR = os.path.dirname(__file__)
+
+
+def _read(*p): return open(os.path.join(_DIR, *p), encoding="utf-8").read()
 
 
 def _tone(p): return "bad" if p >= .8 else "warn" if p >= .4 else "ok"
@@ -23,7 +25,9 @@ def _base(kind, dataset, arch, nc=10, name="", stage=-1):
                 classes=CLASSES.get(dataset), tone="idle")
 
 
-def idle_view(dataset, arch): return _base("idle", dataset, arch)
+def figure_view(dataset, arch, nc=None):
+    """Data for the decorative network drawings (overview, method)."""
+    return _base("figure", dataset, arch, nc or (43 if dataset == "gtsrb" else 10))
 
 
 def scanning_view(dataset, arch, name, stage=-1, nc=10): return _base("scanning", dataset, arch, nc, name, stage)
@@ -43,7 +47,7 @@ def done_view(name, res, rep, prob, mode, dataset, arch, extras=None):
 
 def sample_view(dataset="cifar10", arch="smallcnn", folder="reports_cifar", name="bd_8"):
     """Real saved scan shown before the first scan, clearly labelled as a sample."""
-    cached = os.path.join(os.path.dirname(__file__), "sample_view.json")      # written by ui/make_sample.py
+    cached = os.path.join(_DIR, "sample_view.json")      # written by ui/make_sample.py
     if os.path.exists(cached):
         v = json.load(open(cached)); v["kind"] = "sample"; return v
     jp = os.path.join(folder, f"{name}_report.json")
@@ -57,16 +61,24 @@ def sample_view(dataset="cifar10", arch="smallcnn", folder="reports_cifar", name
     return v
 
 
-def html(view):
+def html(page, view):
+    """Fill a page template with the shared stylesheet, the drawing script and the view data."""
     data = json.dumps(view).replace("</", "<\\/")
-    return open(_TEMPLATE, encoding="utf-8").read().replace("/*__DATA__*/null", data)
+    return (_read(f"{page}.html").replace("/*__CSS__*/", _read("assets", "base.css"))
+            .replace("/*__ANATOMY__*/", _read("assets", "anatomy.js")).replace("/*__DATA__*/null", data))
 
 
-def render(slot, view):
-    """Draw the dashboard into an st.empty() slot (works on older and newer Streamlit)."""
-    page = html(view)
-    with slot.container():
-        if hasattr(st, "iframe"): st.iframe(page, height=HEIGHT)
+def report_height(view):
+    h = 2400 + (470 if view.get("extras") and view.get("trigger") else 0) + 64 * max(0, len(view.get("evidence", [])) - 5)
+    return h if view.get("trigger") or view.get("image") else h - 420
+
+
+def render(page, view, height, slot=None):
+    """Draw a page template into the app (or into an st.empty() slot)."""
+    doc = html(page, view)
+    target = slot.container() if slot is not None else st.container()
+    with target:
+        if hasattr(st, "iframe"): st.iframe(doc, height=height)
         else:
             import streamlit.components.v1 as components
-            components.html(page, height=HEIGHT, scrolling=True)
+            components.html(doc, height=height, scrolling=False)
