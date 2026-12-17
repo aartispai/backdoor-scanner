@@ -43,6 +43,30 @@ def _asr(m, Xv, base, t, flow):
     dev = next(m.parameters()).device      # images and flow must share a device (Xv lives on CPU, flow came back from the GPU)
     return (predict(m, apply_flow(Xv[sel].to(dev), flow.to(dev))).argmax(1) == t).float().mean().item()
 
+BUDGET, BUDGET_STEPS = 0.8, 100     # fixed: the warp-check threshold in aggregate.py is only valid for these settings
+
+def budget_search(m, X, classes=None, bs=128, cache=None):
+    """"Is any class suspiciously easy to hijack with a SMALL warp?" - the warp analogue of the patch search's 3% pixel budget.
+    Optimise each class's flow with its L2 norm capped at BUDGET, then measure attack success on fresh clean images.
+    gap = best class's success minus the median class's."""
+    n = int(.7 * len(X)); Xo, Xv = X[:n], X[n:]; base = predict(m, Xv).argmax(1); dev = next(m.parameters()).device
+    classes = classes or list(range(predict(m, X[:2]).shape[1])); asr = []
+    for t in classes:
+        hit = cache.get(t, kind="warpb") if cache else None
+        if hit is None:
+            g = torch.Generator().manual_seed(t); flow = torch.zeros(1, 2, 4, 4, device=dev, requires_grad=True)
+            opt = torch.optim.Adam([flow], lr=BUDGET / 10); tgt = torch.full((bs,), t, device=dev)
+            for _ in range(BUDGET_STEPS):
+                x = Xo[torch.randint(len(Xo), (bs,), generator=g)].to(dev)
+                with amp_ctx(): out = m(apply_flow(x, flow))
+                loss = F.cross_entropy(out.float(), tgt); opt.zero_grad(); loss.backward(); opt.step()
+                with torch.no_grad(): flow *= min(1.0, BUDGET / (flow.norm().item() + 1e-9))
+            hit = torch.tensor(_asr(m, Xv, base, t, flow.detach()))
+            if cache: cache.put(t, hit, kind="warpb")
+        asr.append(float(hit))
+    bi = int(np.argmax(asr))
+    return dict(asr=asr, target=classes[bi], gap=asr[bi] - float(np.median(asr)))
+
 def warp_search(m, X, steps=200, progress=None, bs=128, classes=None, cache=None):
     """classes: subset to search (same subset as the patch search for many-class models); default all."""
     n = int(.7 * len(X)); Xo, Xv = X[:n], X[n:]; base = predict(m, Xv).argmax(1); classes = classes or list(range(predict(m, X[:2]).shape[1])); nc = len(classes)

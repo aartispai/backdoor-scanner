@@ -16,3 +16,5 @@ zoo_gtsrb_smoke/
 logs/
 zoo_warp/*
 !zoo_warp/aggregator.joblib
+zoo_traffic/
+

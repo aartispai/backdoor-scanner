@@ -264,7 +264,7 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(out_dir, "toy_report.json")))
             with open(os.path.join(out_dir, "toy_report.json")) as f_rep:
                 data = json.load(f_rep)
-            self.assertEqual(set(data["features"].keys()), set(FEATS))
+            self.assertEqual(set(data["features"].keys()), set(FEATS) | {"warp_budget_gap", "warp_budget_target"})
 
 
 if __name__ == "__main__":

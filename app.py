@@ -20,19 +20,19 @@ with st.sidebar:
         st.markdown('<div class="safe">Evaluates held-out cross-zoo, leave-architecture-out, leave-attack-out, and CNN-to-ViT generalization using cached zoo features.</div>', unsafe_allow_html=True)
     else:
         st.markdown('<div class="side-h">Scan configuration</div>', unsafe_allow_html=True)
-        dataset = st.selectbox("Clean reference data", ["cifar10", "gtsrb", "synthetic"]); arch = st.selectbox("Architecture", ["smallcnn", "resnet18"])
-        steps = st.slider("Trigger-search steps / class", 25, 400, 50, 25)
-        aggs = ("zoo_gtsrb/aggregator.joblib",) if dataset == "gtsrb" else ("zoo_warp/aggregator.joblib", "zoo/aggregator.joblib", "zoo_hard/aggregator.joblib")   # never mix datasets
+        dataset = st.selectbox("Clean reference data", ["cifar10", "gtsrb", "synthetic", "traffic"]); arch = st.selectbox("Architecture", ["smallcnn", "resnet18"])
+        steps = st.slider("Trigger-search steps / class", 25, 400, 200 if dataset == "traffic" else 50, 25)   # traffic score was fitted at 200
+        aggs = ("zoo_gtsrb/aggregator.joblib",) if dataset == "gtsrb" else ("zoo_traffic/aggregator.joblib",) if dataset == "traffic" else ("zoo_warp/aggregator.joblib", "zoo/aggregator.joblib", "zoo_hard/aggregator.joblib")   # never mix datasets
         agg_path = st.text_input("Calibrated aggregator", next((p for p in aggs if os.path.exists(p)), aggs[0]))
-        source = st.radio("Model source", ["Upload .pt file", "Hugging Face model"], horizontal=True)
+        source = st.radio("Model source", ["Upload .pt file", "Hugging Face model"], index=int(dataset == "traffic"), horizontal=True)
         up = hf_id = None
         if source == "Upload .pt file":
             up = st.file_uploader("Model weights (.pt state_dict)", type=["pt", "pth"])
             img_dir = ""
         else:
-            hf_id = st.text_input("Hub id or local folder", placeholder="org/model-name").strip()
+            hf_id = st.text_input("Hub id or local folder", value="zoo_traffic/demo_model_B" if dataset == "traffic" else "", placeholder="org/model-name").strip()
             hf_rev = st.text_input("Revision (commit hash, optional)").strip() or None
-            img_dir = st.text_input("Clean images folder (optional)", placeholder="path/to/clean_images").strip()
+            img_dir = st.text_input("Clean images folder (optional)", value="data/traffic_prepared/probe_images" if dataset == "traffic" else "", placeholder="path/to/clean_images").strip()
             n_ref = st.slider("Clean reference images", 50, 500, 200, 50)
             st.caption("Safetensors only, no remote code. Reference images are the chosen dataset's test images resized to the model's input size (or loaded from the optional folder).")
         use_cache = st.checkbox("Use resumable trigger cache (.bds_cache)", value=True)

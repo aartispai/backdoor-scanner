@@ -6,7 +6,8 @@ from bds.data import GTSRB_CLASSES
 
 STAGES = ["Behavioural testing", "Activation analysis", "Trigger search", "Warp trigger search",
           "Cross-validating candidate trigger", "Evidence aggregation"]
-CLASSES = {"cifar10": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"], "gtsrb": GTSRB_CLASSES}
+CLASSES = {"cifar10": ["airplane", "automobile", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"], "gtsrb": GTSRB_CLASSES,
+           "traffic": ["helmet", "no_helmet", "overloading", "talking_phone", "texting_phone"]}
 _TEMPLATE = os.path.join(os.path.dirname(__file__), "template.html")
 HEIGHT = 1890
 
@@ -48,6 +49,7 @@ def done_view(name, res, rep, prob, mode, dataset, arch, extras=None, n_scan=500
 
 def sample_view(dataset="cifar10", arch="smallcnn", folder="reports_cifar", name="bd_8"):
     """Real saved scan shown before the first scan, clearly labelled as a sample."""
+    if dataset == "traffic": return None          # the saved sample is a CIFAR scan
     cached = os.path.join(os.path.dirname(__file__), "sample_view.json")      # written by ui/make_sample.py
     if os.path.exists(cached):
         v = json.load(open(cached)); v["kind"] = "sample"; return v

@@ -19,10 +19,20 @@ def heuristic(f):
 
 LEGACY_FEATS = ["nc_anomaly", "nc_asr_gap", "nc_l1_ratio", "skew", "abs_anom", "strip_gap", "act_auc", "act_cluster"]
 
+# Separate warp check, combined with the aggregator by max(). A regression fitted without warp examples gives the warp
+# features no weight, so an unseen warp backdoor is missed; this threshold uses CLEAN models only and needs no warp examples.
+# 0.46 = highest gap among the 20 clean models of zoo_cifar + zoo_hard (0.41) plus 0.05.
+WARP_GAP_THR = 0.46
+
+def warp_check(f, thr=WARP_GAP_THR):
+    v = f.get("warp_budget_gap")
+    return 0.0 if v is None else float(1 / (1 + np.exp(-(v - thr) / .03)))
+
 class Aggregator:
     # An aggregator remembers the feature list it was fitted on, so older saved ones (no `feats`) keep working.
     def fit(s, rows, y): s.feats = list(FEATS); s.p = _lr().fit([vec(r) for r in rows], y); return s
-    def prob(s, f):
+    def prob(s, f): return max(s._lr_prob(f), warp_check(f))
+    def _lr_prob(s, f):
         x = [[float(f[c]) for c in getattr(s, "feats", LEGACY_FEATS)]]
         try: return float(s.p.predict_proba(x)[0, 1])
         except AttributeError:

@@ -1,6 +1,7 @@
 """Explainable security report: JSON + Markdown + trigger visualisation."""
 import json, os, numpy as np
 from .trigger import BUDGET
+from .aggregate import WARP_GAP_THR
 
 def verdict(p): return "LIKELY BACKDOORED" if p >= .8 else "SUSPICIOUS - MANUAL REVIEW" if p >= .4 else "NO STRONG EVIDENCE OF BACKDOOR"
 
@@ -32,6 +33,12 @@ def transformer_evidence(res):
                               f"{TF['attn_gain']:.1f}x its value on clean images, {TF['attn_rel']:.1f}x a random patch there; strongest single head {TF['attn_head_gain']:.1f}x clean"))
     return ev
 
+def warp_evidence(f):
+    if "warp_budget_gap" not in f: return []
+    return [dict(detector="Warp search: small-warp hijack", fired=bool(f["warp_budget_gap"] > WARP_GAP_THR),
+                 detail=f"with a capped image warp, class {f['warp_budget_target']} is hijacked {f['warp_budget_gap']:.0%} more often than the median class "
+                        f"(>{WARP_GAP_THR:.0%} suspicious); this check can raise P(backdoor) on its own")]
+
 def make_quick_report(name, res, mode, out_dir="reports"):
     """Report for a scan that exited early: only the cheap tests ran, so there is no probability or trigger image."""
     os.makedirs(out_dir, exist_ok=True); f, th = res["features"], res["thresholds"]
@@ -50,8 +57,10 @@ def make_quick_report(name, res, mode, out_dir="reports"):
 def make_report(name, res, prob, mode, out_dir="reports"):
     if res.get("early_exit"): return make_quick_report(name, res, mode, out_dir)
     os.makedirs(out_dir, exist_ok=True); f, t, T = res["features"], res["target"], res["trigger"]
-    ev = evidence(f, t, T) + transformer_evidence(res); rep = dict(model=name, verdict=verdict(prob), probability_backdoored=prob, scoring_mode=mode,
-        suspected_target_class=t, clean_accuracy=res["clean_acc"], classes_searched=T["classes"], mixed_precision=res.get("amp", False), transformer=res.get("transformer"), features=f, evidence=ev,
+    # if only the warp check fired, the patch search's class is not the suspect: report the warp check's class
+    suspect = f["warp_budget_target"] if f.get("warp_budget_gap", 0) > WARP_GAP_THR and not evidence(f, t, T)[0]["fired"] else t
+    ev = evidence(f, t, T) + warp_evidence(f) + transformer_evidence(res); rep = dict(model=name, verdict=verdict(prob), probability_backdoored=prob, scoring_mode=mode,
+        suspected_target_class=suspect, clean_accuracy=res["clean_acc"], classes_searched=T["classes"], mixed_precision=res.get("amp", False), transformer=res.get("transformer"), features=f, evidence=ev,
         mask_l1_per_class=T["l1"], anomaly_index_per_class=T["anomaly"])
     mk, pt = T["masks"][t].numpy(), T["pats"][t].numpy()
     png = os.path.join(out_dir, f"{name}_trigger.png")
@@ -74,7 +83,7 @@ def make_report(name, res, prob, mode, out_dir="reports"):
         strip = np.concatenate([m_rgb, p_rgb, t_rgb], axis=1)
         Image.fromarray(strip).resize((strip.shape[1] * 4, strip.shape[0] * 4), Image.NEAREST).save(png)
     md = [f"# Model Security Report: {name}", f"**Verdict:** {rep['verdict']}  ", f"**P(backdoor):** {prob:.2f} ({mode})  ",
-          f"**Suspected target class:** {t}  ", f"**Clean accuracy on scan set:** {'n/a (reference labels do not match model classes)' if res['clean_acc'] is None else format(res['clean_acc'], '.1%')}", "", "## Evidence"]
+          f"**Suspected target class:** {suspect}  ", f"**Clean accuracy on scan set:** {'n/a (reference labels do not match model classes)' if res['clean_acc'] is None else format(res['clean_acc'], '.1%')}", "", "## Evidence"]
     md += [f"- {'**FIRED**' if e['fired'] else 'quiet'} - {e['detector']}: {e['detail']}" for e in ev] + ["", f"![trigger]({os.path.basename(png)})"]
     with open(os.path.join(out_dir, f"{name}_report.md"), "w") as f_md: f_md.write("\n".join(md))
     with open(os.path.join(out_dir, f"{name}_report.json"), "w") as f_js: json.dump(rep, f_js, indent=1)
