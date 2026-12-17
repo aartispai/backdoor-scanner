@@ -269,7 +269,7 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
         self.assertIn('"early_exit": true', qhtml)
 
         from streamlit.testing.v1 import AppTest
-        at = AppTest.from_file("app.py", default_timeout=20).run()
+        at = AppTest.from_file(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app.py"), default_timeout=20).run()
         self.assertFalse(at.exception)
         at.radio[0].set_value("Benchmark Suite").run()
         self.assertFalse(at.exception)
