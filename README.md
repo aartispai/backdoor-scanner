@@ -125,6 +125,7 @@ The root `.gitignore` excludes local environments, caches, datasets, and experim
 - Only use models and aggregators from sources you trust. Model state dictionaries are loaded with `weights_only=True`; the CLI's `--allow-pickle` option is unsafe for untrusted full-model pickle files.
 - `aggregator.joblib` is a serialized Python object. Only load it from a trusted source.
 - Backdoored sample models are intentionally poisoned test artifacts. Label them clearly and do not deploy them.
+- **Models with hundreds of classes (e.g. 1,000-class ImageNet models) can be falsely flagged.** Neuron elevation compares the most hijackable label against the median label; with 1,000 classes most labels never win, so the median and spread are 0 and the score explodes. On `microsoft/resnet-50` only 75 of 1,000 labels ever won, the raw score was 439.5 (capped at 30), and the scan reported 0.99 `LIKELY BACKDOORED` for a model with no known backdoor (`reports_hf/resnet-50_report.md`). The CIFAR-10 (10 classes) and GTSRB (43 classes) zoos are unaffected (scores 0.6-12.3, none capped). This scanner targets small and medium label sets such as traffic signs; treat results on large-label models as unreliable.
 - This project targets image classifiers and input-space triggers. Detection is imperfect: clean models may respond strongly to natural patches, and some backdoors may evade these tests. Treat results as screening evidence and review suspicious models further.
 
 ## Held-out benchmark
