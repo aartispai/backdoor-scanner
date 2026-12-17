@@ -34,7 +34,7 @@ def _scan(m, X, y, steps, progress, max_classes, bs, cache_dir, early_exit, H):
         res.update(early_exit=True, thresholds=early_exit, behavioral=B, neurons=A, features=dict(skew=B["skew"], abs_anom=float(np.clip(A["abs_anom"], 0, 30))))
         return res
     cache = TriggerCache(cache_dir, m, X, steps=steps, bs=bs, classes=max_classes, amp=models.AMP["on"]) if cache_dir else None
-    progress("Trigger search", .35); T = trigger_search(m, X, steps, lambda i, n: progress("Trigger search", .35 + .25 * i / n), max_classes, bs, cache)
+    progress("Trigger search", .35); T = trigger_search(m, X, steps, lambda i, n: progress("Trigger search", .35 + .25 * i / n), max_classes, bs, cache, record=True)
     progress("Warp trigger search", .6); W = warp_search(m, X, steps, lambda i, n: progress("Warp trigger search", .6 + .2 * i / n), bs=bs, classes=T["classes"], cache=cache)
     # Warp check threshold was calibrated on 32px, 10-class CNNs only; elsewhere it would be a guess, so it is skipped.
     WB = budget_search(m, X, T["classes"], bs, cache) if H == 32 and len(T["classes"]) == 10 else None

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/*__CSS__*/
+html,body{height:100%;overflow:hidden}
+.fig{position:relative;height:100%}
+#cv{position:absolute;inset:0 180px 56px 0;width:calc(100% - 180px);height:calc(100% - 56px)}
+.steps{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:165px;list-style:none;padding-left:22px}
+.steps::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:0;border-left:1px solid var(--rule2)}
+.steps li{position:relative}
+.steps button{all:unset;cursor:pointer;display:block;width:100%;text-align:right;padding:9px 0;font-size:13.5px;color:var(--mute);transition:color .3s}
+.steps button:hover{color:var(--ink)}
+.steps li.on button{color:var(--ink)}
+.steps button:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px}
+.mk{position:absolute;left:-1px;width:11px;height:11px;border:1.2px solid var(--ink);border-radius:50%;background:var(--paper);transition:top .5s cubic-bezier(.3,.7,.2,1);z-index:2}
+.cap{position:absolute;left:0;right:180px;bottom:0;height:56px;border-top:1px solid var(--rule);display:flex;gap:16px;align-items:flex-start;padding-top:12px;font-size:13.5px;color:var(--mute)}
+.cap b{color:var(--ink);font-weight:400;white-space:nowrap}
+.cap span{transition:opacity .35s}
+</style></head><body>
+<div class="fig"><canvas id="cv" role="img" aria-label="Line drawing of the scanned network"></canvas>
+ <ol class="steps" id="steps"><i class="mk" id="mk"></i></ol>
+ <div class="cap"><b id="capN">Fig. 01</b><span id="capT"></span></div>
+</div>
+<script>/*__ANATOMY__*/</script>
+<script>
+const D=/*__DATA__*/null;
+const STEPS=[["model","Complete model","A trained image classifier. Weights only; the scanner never sees its training data."],
+ ["exploded","Exploded layers","Each slab is one layer of the network, drawn to its real shape."],
+ ["behavioural","Input probing","Random patches are stamped on clean images. A backdoored model lets one patch hijack many inputs."],
+ ["activation","Activation analysis","Single channels are stimulated, and penultimate-layer activations are checked for a hidden cluster."],
+ ["trigger","Trigger search","For every class, the smallest mask that flips clean images to it. A backdoor target needs far less."],
+ ["warp","Warp search","The same search with smooth geometric warps, for triggers that are not a visible patch."],
+ ["verdict","Verdict","Ten features go into a calibrated model, which returns P(backdoor)."]];
+const A=Anatomy(document.getElementById("cv"),{arch:D.arch,nc:D.nc,dataset:D.dataset,classes:D.classes,pad:[80,70,30,10],fitEx:.55});
+const ol=document.getElementById("steps"),mk=document.getElementById("mk");
+ol.insertAdjacentHTML("beforeend",STEPS.map((s,i)=>`<li data-i="${i}"><button type="button">${s[1]}</button></li>`).join(""));
+let cur=-1,timer=null;
+function go(i){cur=i;A.show(STEPS[i][0]);
+ ol.querySelectorAll("li").forEach((li,k)=>li.classList.toggle("on",k===i));
+ const li=ol.querySelectorAll("li")[i];mk.style.top=(li.offsetTop+li.offsetHeight/2-5.5)+"px";
+ const c=document.getElementById("capT");c.style.opacity=0;setTimeout(()=>{c.textContent=STEPS[i][2];c.style.opacity=1},200);
+ document.getElementById("capN").textContent="Fig. 0"+(i+1)}
+function auto(){clearInterval(timer);timer=setInterval(()=>go((cur+1)%STEPS.length),4200)}
+ol.querySelectorAll("li").forEach((li,k)=>li.querySelector("button").addEventListener("click",()=>{go(k);clearInterval(timer);timer=setTimeout(auto,12000)}));
+go(0);if(!matchMedia("(prefers-reduced-motion: reduce)").matches)auto();
+</script></body></html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/*__CSS__*/
+html,body{height:100%;overflow:hidden}
+.wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:100%;border-top:1px solid var(--rule)}
+.fig{position:relative;border-right:1px solid var(--rule)}
+#cv{position:absolute;inset:72px 0 0 0;width:100%;height:calc(100% - 72px)}
+.tabs{position:absolute;left:0;right:0;top:0;height:72px;display:flex;border-bottom:1px solid var(--rule)}
+.tabs button{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 14px;border-right:1px solid var(--rule);font-size:13px;color:var(--mute);transition:background .2s,color .2s}
+.tabs button:last-child{border-right:0}
+.tabs button b{font-family:var(--display);font-weight:600;font-size:14.5px;color:inherit}
+.tabs button:hover{color:var(--ink)}
+.tabs button.on{background:var(--ink);color:var(--paper)}
+.tabs button:focus-visible{outline:1.5px solid var(--ink);outline-offset:-4px}
+.pane{overflow:auto;height:100%}
+.ph{padding:26px 40px 22px;border-bottom:1px solid var(--rule)}
+.ph h2{font-size:34px;margin-top:12px;letter-spacing:-.02em}
+.pb{padding:24px 40px 30px}
+.sec{padding-bottom:20px;margin-bottom:20px;border-bottom:1px solid var(--rule)}.sec:last-child{border:0}
+.sec .cap{margin-bottom:14px}
+.sec h4{font-size:16px;margin-bottom:8px}
+.fade{animation:fd .45s both}@keyframes fd{from{opacity:0;transform:translateY(4px)}}
+</style></head><body>
+<div class="wrap">
+ <div class="fig"><canvas id="cv" role="img" aria-label="Network drawing highlighting the part each detector inspects"></canvas><div class="tabs" id="tabs" role="tablist"></div></div>
+ <div class="pane"><div id="body"></div></div>
+</div>
+<script>/*__ANATOMY__*/</script>
+<script>
+const D=/*__DATA__*/null;
+const M=[
+ {scene:"behavioural",tag:"Black box",title:"Random-patch hijack",
+  what:["Stamps random square patches (3, 5 and 8 pixels) onto clean reference images.","Counts how many inputs one patch can push into the same class.","Needs only the model's outputs, never its weights."],
+  signal:"Class skew",def:"The largest share of inputs a single random patch sends to one class.",fires:"skew above 0.5",why:"A backdoor is a shortcut from a small patch to one label. Clean models rarely let one patch override what the image shows.",feats:["skew"]},
+ {scene:"behavioural",tag:"Black box",title:"STRIP entropy",
+  what:["Blends triggered images with random clean images.","Measures how uncertain the model's prediction stays under blending.","A real trigger survives blending, so predictions stay confident."],
+  signal:"Entropy gap",def:"How much lower prediction entropy is for triggered inputs than for clean ones.",fires:"gap above 40%",why:"Clean features get diluted when images are mixed. A trigger does not, which is why the prediction stays fixed.",feats:["strip_gap"]},
+ {scene:"activation",tag:"Activations",title:"Neuron elevation",
+  what:["Clamps one channel of a hidden layer to a large value, one channel at a time.","Checks whether that single channel alone drives the output to one label.","ABS-style stimulation; on transformers, a hidden MLP unit is clamped instead."],
+  signal:"Elevation score",def:"How far the strongest channel's effect on a label sits from all the others.",fires:"score above 4",why:"Backdoors are often carried by a few dedicated neurons. A lone channel that controls a label is a strong sign of one.",feats:["abs_anom"]},
+ {scene:"activation",tag:"Activations",title:"Spectral signature",
+  what:["Takes penultimate-layer activations for trigger-stamped and genuine target-class images.","Tests whether the two groups separate along the top singular direction.","Clusters the activations and checks agreement with the true groups."],
+  signal:"Spectral AUC and cluster agreement",def:"How cleanly triggered inputs separate from genuine ones inside the model.",fires:"AUC above 0.95 and agreement above 0.9",why:"A model that learned a backdoor represents triggered inputs differently from the real class, even when both get the same label.",feats:["act_auc","act_cluster"]},
+ {scene:"trigger",tag:"Trigger search",title:"Neural Cleanse",
+  what:["For every class, optimises the smallest mask and pattern that flip clean images to that class.","Compares mask sizes across classes with a median-absolute-deviation index.","Re-tests the best candidate on fresh clean images with a fixed pixel budget."],
+  signal:"Anomaly index and flip-rate gap",def:"How much smaller the target's mask is than the rest, and how much more often it flips images.",fires:"index above 2 and flip-rate gap above 40%",why:"Reaching a backdoor target takes a tiny change. Reaching any other class takes a large one. That gap is what the search measures.",feats:["nc_anomaly","nc_asr_gap","nc_l1_ratio"]},
+ {scene:"warp",tag:"Trigger search",title:"Warp search",
+  what:["Runs the same per-class search with smooth geometric warps instead of a patch.","Catches triggers such as WaNet that bend the image and leave no visible mark."],
+  signal:"Warp anomaly and flip-rate gap",def:"The same outlier test, applied to the strength of the warp each class needs.",fires:"used by the ensemble only",why:"Patch-based search misses triggers that are spread across the whole image. Warps cover that case.",feats:["warp_anomaly","warp_asr_gap"]},
+ {scene:"verdict",tag:"Aggregation",title:"Calibrated verdict",
+  what:["Collects ten features from the five detectors.","A logistic model fitted on a zoo of known clean and backdoored models turns them into P(backdoor).","Without a fitted model, a rule-based heuristic is used and labelled as such."],
+  signal:"P(backdoor)",def:"Probability that the model carries a backdoor, calibrated on the zoo.",fires:"0.8 and above backdoored · 0.4 to 0.8 review",why:"No single detector catches every attack. Combining them is what gives stable results across architectures and attack types.",feats:["10 features","logistic regression"]}];
+const A=Anatomy(document.getElementById("cv"),{arch:D.arch,nc:D.nc,dataset:D.dataset,classes:D.classes,pad:[96,40,40,30]});
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const tabs=document.getElementById("tabs");
+const SHORT=["Patch hijack","STRIP","Neuron elevation","Spectral","Neural Cleanse","Warp search","Verdict"];
+tabs.innerHTML=M.map((m,i)=>`<button role="tab" type="button">${String(i+1).padStart(2,"0")}<b>${SHORT[i]}</b></button>`).join("");
+function go(i){const m=M[i];A.show(m.scene);
+ tabs.querySelectorAll("button").forEach((b,k)=>{b.classList.toggle("on",k===i);b.setAttribute("aria-selected",k===i)});
+ document.getElementById("body").innerHTML=`<div class="fade"><div class="ph"><div class="eyebrow"><span class="num">${String(i+1).padStart(2,"0")}</span>${esc(m.tag)}</div><h2>${esc(m.title)}</h2></div>
+ <div class="pb"><div class="sec"><div class="cap">What it does</div><ul class="dash">${m.what.map(w=>`<li>${esc(w)}</li>`).join("")}</ul></div>
+ <div class="sec"><div class="cap">What it tells you</div><h4>${esc(m.signal)}</h4><p style="margin-bottom:12px">${esc(m.def)}</p><dl class="kv"><dt>Fires when</dt><dd>${esc(m.fires)}</dd><dt>Why it matters</dt><dd>${esc(m.why)}</dd></dl></div></div></div>`}
+tabs.querySelectorAll("button").forEach((b,k)=>b.addEventListener("click",()=>go(k)));
+go(0);
+</script></body></html>

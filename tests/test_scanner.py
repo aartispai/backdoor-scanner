@@ -232,7 +232,7 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
             rep = make_report("ui_test", res, 0.12, "heuristic", out_dir=d)
         ex = extras.compute(m, Xte[:20], res, n_img=2)
         view = dashboard.done_view("ui_test", res, rep, 0.12, "heuristic", "synthetic", "smallcnn", ex, n_scan=20)
-        rendered = dashboard.html(view)
+        rendered = dashboard.html("report", view)
         self.assertIn('"clean_acc": null', rendered)
         self.assertNotIn("/*__DATA__*/null", rendered)
 
@@ -240,13 +240,13 @@ class TestAggregationBenchmarkAndUI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             qrep = make_quick_report("ui_q", qres, "quick screen", out_dir=d)
         qview = dashboard.done_view("ui_q", qres, qrep, None, "quick screen", "synthetic", "smallcnn", n_scan=20)
-        qhtml = dashboard.html(qview)
+        qhtml = dashboard.html("report", qview)
         self.assertIn('"early_exit": true', qhtml)
 
         from streamlit.testing.v1 import AppTest
-        at = AppTest.from_file("app.py", default_timeout=20).run()
+        at = AppTest.from_file(os.path.abspath("app.py"), default_timeout=60).run()
         self.assertFalse(at.exception)
-        at.radio[0].set_value("Benchmark Suite").run()
+        at.query_params["page"] = "bench"; del at.session_state["page"]; at.run()
         self.assertFalse(at.exception)
         self.assertEqual(len(at.metric), 5)
 

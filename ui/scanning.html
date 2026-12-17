@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/*__CSS__*/
+html,body{height:100%;overflow:hidden}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.fig{position:relative;border-right:1px solid var(--rule)}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.side{padding:26px 0 0 32px}
+.side h2{font-size:26px;margin:12px 0 6px}
+.side .meta{color:var(--mute);font-size:14px;margin-bottom:22px}
+ol{list-style:none;border-top:1px solid var(--rule)}
+li{display:grid;grid-template-columns:34px 1fr auto;align-items:start;gap:8px;padding:11px 0;border-bottom:1px solid var(--rule);color:var(--mute)}
+li .n{font-size:13px;padding-top:2px}
+li .t{font-family:var(--display);font-weight:600;font-size:16px}
+li small{display:block;font-family:var(--mono);font-size:13px;margin-top:2px}
+li em{font-style:normal;font-size:13px;padding-top:2px}
+li.done{color:var(--ink2)}li.done .t{color:var(--ink)}
+li.act{color:var(--ink)}li.act .t{color:var(--ink)}
+.bar{grid-column:2/4;height:1px;background:var(--rule);position:relative;overflow:hidden;margin-top:8px}
+.bar::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:var(--ink);animation:run 1.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes run{from{left:-30%}to{left:100%}}
+.cap{position:absolute;left:24px;bottom:18px;font-size:13.5px;color:var(--mute)}.cap b{color:var(--ink);font-weight:400}
+</style></head><body>
+<div class="wrap">
+ <div class="fig"><canvas id="cv" role="img" aria-label="Network drawing for the stage being run"></canvas><div class="cap"><b>Now inspecting</b> · <span id="cap"></span></div></div>
+ <div class="side">
+  <div class="eyebrow"><span class="num">02</span>Scanning</div>
+  <h2 id="h"></h2><div class="meta" id="meta"></div>
+  <ol id="list"></ol>
+ </div>
+</div>
+<script>/*__ANATOMY__*/</script>
+<script>
+const D=/*__DATA__*/null;
+const SCN=["behavioural","activation","trigger","warp","retest","verdict"];
+const SUB=["random-patch hijack · STRIP","neuron elevation · spectral","per-class mask search","per-class warp search","re-test best candidate","calibrated ensemble"];
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+document.getElementById("h").textContent=D.name||"Model";
+document.getElementById("meta").textContent=`${D.arch} · ${D.dataset} · ${D.nc} classes`;
+const st=D.stage;
+document.getElementById("list").innerHTML=D.stages.map((s,i)=>{const c=i<st?"done":i===st?"act":"";
+ return `<li class="${c}"><span class="n">${String(i+1).padStart(2,"0")}</span><span><span class="t">${esc(s)}</span><small>${SUB[i]||""}</small></span><em>${i<st?"done":i===st?"running":""}</em>${i===st?'<i class="bar"></i>':""}</li>`}).join("");
+document.getElementById("cap").textContent=st<0?"loading weights":D.stages[st].toLowerCase();
+const A=Anatomy(document.getElementById("cv"),{arch:D.arch,nc:D.nc,dataset:D.dataset,classes:D.classes,pad:[90,40,60,40],scene:st<0?"model":SCN[st]});
+</script></body></html>
