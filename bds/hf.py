@@ -48,12 +48,19 @@ def load_hf_model(repo, revision=None):
     except (OSError, ValueError) as e:
         raise SystemExit(f"Could not load '{repo}' as a safetensors image classifier: {e}\n"
                          "Models that only ship pickle weights (.bin) are refused on purpose; convert them to safetensors first.")
-    proc = AutoImageProcessor.from_pretrained(repo, revision=revision, trust_remote_code=False)
-    mean = list(getattr(proc, "image_mean", None) or [0.5] * 3); std = list(getattr(proc, "image_std", None) or [0.5] * 3)
+    try:
+        proc = AutoImageProcessor.from_pretrained(repo, revision=revision, trust_remote_code=False); preprocessing = "from the repo"
+        mean = list(getattr(proc, "image_mean", None) or [0.5] * 3); std = list(getattr(proc, "image_std", None) or [0.5] * 3)
+    except (OSError, ValueError):
+        # Many fine-tuned repos ship no preprocessor_config.json. Fall back to the ImageNet normalisation most vision backbones
+        # are pre-trained with, and the input size from the model config. Check clean accuracy: a wrong guess collapses it.
+        proc, preprocessing = None, "DEFAULT (repo has no preprocessor_config.json): ImageNet mean/std, size from model config"
+        mean, std = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
+        print(f"WARNING: '{repo}' has no image preprocessor config; using {preprocessing}.")
     m = HFClassifier(model.eval(), mean, std, _input_size(proc, model.config)).eval()
     for p in m.parameters(): p.requires_grad_(False)
     return m, dict(id2label={int(k): v for k, v in model.config.id2label.items()}, size=m.size, num_labels=model.config.num_labels,
-                   arch=model.config.model_type, repo=repo, revision=revision)
+                   arch=model.config.model_type, repo=repo, revision=revision, preprocessing=preprocessing)
 
 def image_folder(path, size, n=500, seed=0):
     """Clean reference images from a local folder (any layout, recursive). Returns float [0,1] NCHW tensor at size x size."""
